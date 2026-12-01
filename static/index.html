@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>IELTS Studio. — Học chắc từng chặng, chạm đích Band 5.5+</title>
-  <link rel="stylesheet" href="/static/styles.css?v=11" />
+  <link rel="stylesheet" href="/static/styles.css?v=12" />
 </head>
 <body>
   <!-- Sticky Top Navbar (5 clean destinations) -->
@@ -349,10 +349,11 @@
     </section>
   </main>
 
-  <!-- Floating Bottom-Left Study Utilities (Zen & Sổ tay) -->
+  <!-- Floating Bottom-Left Study Utilities (Zen, Sổ tay & Phím tắt) -->
   <div class="floating-tools">
-    <button class="float-pill" id="btn-zen-toggle" title="Chế độ tập trung không xao nhãng (Esc để thoát)">🧘 Zen</button>
-    <button class="float-pill" id="btn-notes-toggle" title="Mở sổ tay ghi chú cá nhân">📓 Sổ tay</button>
+    <button class="float-pill" id="btn-zen-toggle" title="Chế độ tập trung không xao nhãng (Phím Z)">🧘 Zen</button>
+    <button class="float-pill" id="btn-notes-toggle" title="Mở sổ tay ghi chú cá nhân (Phím N)">📓 Sổ tay</button>
+    <button class="float-pill" id="btn-shortcuts-toggle" title="Xem toàn bộ phím tắt (Phím ?)">⌨️ Phím tắt</button>
   </div>
 
   <!-- Slide-over Study Notes Drawer -->
@@ -543,6 +544,49 @@
     </div>
   </div>
 
+  <!-- Keyboard Shortcuts Cheatsheet Modal -->
+  <div id="shortcuts-modal" class="modal hidden">
+    <div class="modal-card modal-wide">
+      <div class="modal-head">
+        <h3>⌨️ Hệ thống Phím tắt nhanh — IELTS Studio</h3>
+        <button class="icon-btn" onclick="closeModal('shortcuts-modal')">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="muted" style="margin:0;">Mọi phím tắt tự động tạm nghỉ khi bạn đang gõ chữ trong ô nhập liệu (nhấn <kbd class="kbd-key">Esc</kbd> để thoát ô gõ và dùng tiếp phím tắt).</p>
+        <div class="bento-2 mt-xs">
+          <div class="card" style="padding:14px;">
+            <div class="eyebrow coral">🃏 HỌC THẺ FLASHCARD &amp; ÔN TẬP SM-2</div>
+            <div class="shortcut-list">
+              <div><kbd class="kbd-key">Space</kbd> <span>Lật thẻ (Mặt trước ↔ Mặt sau)</span></div>
+              <div><kbd class="kbd-key">←</kbd> / <kbd class="kbd-key">→</kbd> <span>Chuyển thẻ Trước / Sau</span></div>
+              <div><kbd class="kbd-key">1</kbd> / <kbd class="kbd-key">2</kbd> <span>Đánh giá: Cần ôn lại / Đã nhớ (+10 XP)</span></div>
+              <div><kbd class="kbd-key">R</kbd> <span>Nghe phát âm từ hiện tại</span></div>
+              <div><kbd class="kbd-key">T</kbd> <span>Nhảy con trỏ vào ô Gõ nhớ chủ động</span></div>
+              <div><kbd class="kbd-key">H</kbd> / <kbd class="kbd-key">V</kbd> <span>Gợi ý chữ cái / Xem đáp án (mặt sau)</span></div>
+              <div><kbd class="kbd-key">F</kbd> / <kbd class="kbd-key">S</kbd> <span>Đảo mặt Anh–Việt / Lưu vào + Ôn tập</span></div>
+            </div>
+          </div>
+          <div class="card" style="padding:14px;">
+            <div class="eyebrow mint">🧭 ĐIỀU HƯỚNG &amp; BÀI HỌC TOÀN TRANG</div>
+            <div class="shortcut-list">
+              <div><kbd class="kbd-key">Alt+1</kbd> … <kbd class="kbd-key">Alt+5</kbd> <span>Chuyển nhanh 5 mục trên thanh menu</span></div>
+              <div><kbd class="kbd-key">[</kbd> / <kbd class="kbd-key">]</kbd> <span>Chuyển Bài trước / Bài sau trong Lộ trình</span></div>
+              <div><kbd class="kbd-key">1</kbd> / <kbd class="kbd-key">2</kbd> / <kbd class="kbd-key">3</kbd> <span>Đổi tab Lý thuyết · Trắc nghiệm · Viết câu (Ngữ pháp)</span></div>
+              <div><kbd class="kbd-key">Z</kbd> / <kbd class="kbd-key">N</kbd> <span>Bật/tắt chế độ Zen · Mở/đóng Sổ tay</span></div>
+              <div><kbd class="kbd-key">/</kbd> <span>Nhảy nhanh vào ô Tìm kiếm (Kho đề / Ôn tập)</span></div>
+              <div><kbd class="kbd-key">Space</kbd> <span>Phát / Tạm dừng Audio trong phòng Listening</span></div>
+              <div><kbd class="kbd-key">Ctrl+Enter</kbd> <span>Nộp bài chấm ngay trong Writing / Speaking</span></div>
+              <div><kbd class="kbd-key">?</kbd> / <kbd class="kbd-key">Esc</kbd> <span>Mở bảng phím tắt này / Đóng cửa sổ &amp; thoát ô gõ</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-mint" onclick="closeModal('shortcuts-modal')">Đã hiểu!</button>
+      </div>
+    </div>
+  </div>
+
   <!-- History Detail Modal -->
   <div id="history-modal" class="modal hidden">
     <div class="modal-card modal-wide">
@@ -560,6 +604,6 @@
   </div>
   <div id="toast" class="toast hidden"></div>
 
-  <script src="/static/app.js?v=11"></script>
+  <script src="/static/app.js?v=12"></script>
 </body>
 </html>

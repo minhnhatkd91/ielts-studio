@@ -1146,7 +1146,7 @@ function renderFlashcardPlayerHtml() {
         <button class="btn btn-mint btn-lg" onclick="rateFlashcard('remembered')" ${canRate ? "" : "disabled"}>✓ Đã nhớ +10 XP (2)</button>
       </div>
       <p class="muted" style="text-align:center;margin-top:8px;font-size:12.5px;">
-        ⌨️ Phím tắt: <kbd class="kbd-key">Space</kbd> lật thẻ · <kbd class="kbd-key">←</kbd>/<kbd class="kbd-key">→</kbd> đổi thẻ · <kbd class="kbd-key">R</kbd> nghe · <kbd class="kbd-key">1</kbd> Cần ôn · <kbd class="kbd-key">2</kbd> Đã nhớ
+        ⌨️ <kbd class="kbd-key">Space</kbd> lật · <kbd class="kbd-key">←</kbd>/<kbd class="kbd-key">→</kbd> đổi thẻ · <kbd class="kbd-key">R</kbd> nghe · <kbd class="kbd-key">T</kbd> gõ · <kbd class="kbd-key">H</kbd> gợi ý · <kbd class="kbd-key">V</kbd> đáp án · <kbd class="kbd-key">1</kbd>/<kbd class="kbd-key">2</kbd> nhớ · <kbd class="kbd-key">?</kbd> xem tất cả
       </p>
     </div>
   `;
@@ -1185,35 +1185,6 @@ function _isFlashcardPlayerActive() {
   }
   return false;
 }
-
-document.addEventListener("keydown", (e) => {
-  if (!_isFlashcardPlayerActive()) return;
-  const tag = (document.activeElement?.tagName || "").toUpperCase();
-  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || document.activeElement?.isContentEditable) return;
-  if (e.ctrlKey || e.metaKey || e.altKey) return;
-
-  if (e.code === "Space" || e.key === " ") {
-    e.preventDefault();
-    if (document.activeElement && tag === "BUTTON") document.activeElement.blur();
-    flipFlashcard();
-  } else if (e.key === "ArrowRight") {
-    e.preventDefault();
-    moveFc(1);
-  } else if (e.key === "ArrowLeft") {
-    e.preventDefault();
-    moveFc(-1);
-  } else if (e.key === "r" || e.key === "R") {
-    e.preventDefault();
-    const card = state.fc.deck[state.fc.index];
-    if (card) speakWithBrowser(card.term, 0.9);
-  } else if (e.key === "1" && (state.fc.flipped || state.fc.answered)) {
-    e.preventDefault();
-    rateFlashcard("need_review");
-  } else if (e.key === "2" && (state.fc.flipped || state.fc.answered)) {
-    e.preventDefault();
-    rateFlashcard("remembered");
-  }
-});
 
 function flipFlashcard() {
   state.fc.flipped = !state.fc.flipped;
@@ -3028,20 +2999,197 @@ async function openHistoryDetail(id) {
   openModal("history-modal");
 }
 
-// ------------------------------------------------------------------ Zen, Notes & Settings
+// ------------------------------------------------------------------ Zen, Notes, Global Keyboard Shortcuts & Settings
 
-document.getElementById("btn-zen-toggle").addEventListener("click", () => {
-  const on = document.body.classList.toggle("zen-mode");
+function toggleZenMode(forceOff = false) {
+  const on = forceOff ? false : !document.body.classList.contains("zen-mode");
+  document.body.classList.toggle("zen-mode", on);
   const btn = document.getElementById("btn-zen-toggle");
-  btn.classList.toggle("active", on);
-  btn.textContent = on ? "✕ Thoát Zen" : "🧘 Zen";
-});
+  if (btn) {
+    btn.classList.toggle("active", on);
+    btn.textContent = on ? "✕ Thoát Zen" : "🧘 Zen";
+  }
+}
+
+document.getElementById("btn-zen-toggle").addEventListener("click", () => toggleZenMode());
+document.getElementById("btn-shortcuts-toggle")?.addEventListener("click", () => openModal("shortcuts-modal"));
+
+function _navigateRoadmapItem(delta) {
+  const cur = state.curriculum;
+  if (!cur || state.view !== "roadmap") return;
+  if (state.roadmapTrack === "grammar") {
+    const list = cur.grammar_lessons || [];
+    const idx = list.findIndex((x) => x.id === state.activeGrammarId);
+    const next = list[idx + delta];
+    if (next) selectGrammarLesson(next.id);
+  } else if (state.roadmapTrack === "vocab") {
+    const list = cur.vocab_topics || [];
+    const idx = list.findIndex((x) => x.id === state.activeVocabTopicId);
+    const next = list[idx + delta];
+    if (next) selectVocabTopic(next.id);
+  } else if (state.roadmapTrack === "pronunciation") {
+    const list = cur.pronunciation_lessons || [];
+    const idx = list.findIndex((x) => x.id === state.activePronId);
+    const next = list[idx + delta];
+    if (next) selectPronLesson(next.id);
+  } else if (state.roadmapTrack === "microskills") {
+    const list = cur.microskills_lessons || [];
+    const idx = list.findIndex((x) => x.id === state.activeMicroId);
+    const next = list[idx + delta];
+    if (next) selectMicroLesson(next.id);
+  }
+}
+
+function _isTypingInField() {
+  const el = document.activeElement;
+  if (!el) return false;
+  const tag = (el.tagName || "").toUpperCase();
+  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || el.isContentEditable;
+}
+
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && document.body.classList.contains("zen-mode")) {
-    document.body.classList.remove("zen-mode");
-    const btn = document.getElementById("btn-zen-toggle");
-    btn.classList.remove("active");
-    btn.textContent = "🧘 Zen";
+  const typing = _isTypingInField();
+
+  // 1. Ctrl+Enter inside Writing / Speaking submits immediately
+  if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+    if (state.view === "tools" && (state.activeTool === "writing1" || state.activeTool === "writing2")) {
+      e.preventDefault();
+      submitWritingGrade(state.activeTool === "writing1" ? "Task 1" : "Task 2");
+      return;
+    }
+    if (state.view === "tools" && state.activeTool === "speaking" && state.speakingData) {
+      e.preventDefault();
+      submitSpeakingTool();
+      return;
+    }
+  }
+
+  // 2. Escape: exit input focus -> close open modal -> close notes drawer -> exit Zen
+  if (e.key === "Escape") {
+    if (typing) {
+      document.activeElement.blur();
+      return;
+    }
+    const openModals = document.querySelectorAll(".modal:not(.hidden)");
+    if (openModals.length) {
+      openModals.forEach((m) => m.classList.add("hidden"));
+      return;
+    }
+    const notesDrawer = document.getElementById("notes-drawer");
+    if (notesDrawer && !notesDrawer.classList.contains("hidden")) {
+      toggleNotesDrawer();
+      return;
+    }
+    if (document.body.classList.contains("zen-mode")) {
+      toggleZenMode(true);
+    }
+    return;
+  }
+
+  // 3. Alt + 1..5: jump between the 5 top-level destinations from anywhere
+  if (e.altKey && !e.ctrlKey && !e.metaKey) {
+    const viewMap = { "1": "home", "2": "roadmap", "3": "review", "4": "bank", "5": "tools" };
+    if (viewMap[e.key]) {
+      e.preventDefault();
+      switchView(viewMap[e.key]);
+      return;
+    }
+  }
+
+  // Never intercept normal typing in inputs/textareas below this point
+  if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
+
+  // 4. "?" toggles Keyboard Shortcuts cheatsheet
+  if (e.key === "?") {
+    e.preventDefault();
+    const sm = document.getElementById("shortcuts-modal");
+    if (sm) sm.classList.toggle("hidden");
+    return;
+  }
+
+  // Ignore shortcuts when any modal is open
+  if (document.querySelector(".modal:not(.hidden)")) return;
+
+  // 5. Global utilities: Z (Zen), N (Notes), / (Focus Search)
+  const low = e.key.toLowerCase();
+  if (low === "z") {
+    e.preventDefault();
+    toggleZenMode();
+    return;
+  }
+  if (low === "n") {
+    e.preventDefault();
+    toggleNotesDrawer().then(() => {
+      const dr = document.getElementById("notes-drawer");
+      if (dr && !dr.classList.contains("hidden")) {
+        document.getElementById("study-notes-textarea")?.focus();
+      }
+    });
+    return;
+  }
+  if (e.key === "/") {
+    const searchId = state.view === "bank" ? "bank-search" : (state.view === "review" ? "review-search" : null);
+    if (searchId) {
+      const el = document.getElementById(searchId);
+      if (el) { e.preventDefault(); el.focus(); el.select(); return; }
+    }
+  }
+
+  // 6. Active Recall Flashcard Player shortcuts (Topic Vocab & SM-2 Review)
+  if (_isFlashcardPlayerActive()) {
+    const card = state.fc.deck[state.fc.index];
+    if (e.code === "Space" || e.key === " ") {
+      e.preventDefault();
+      if (document.activeElement?.tagName === "BUTTON") document.activeElement.blur();
+      flipFlashcard();
+      return;
+    }
+    if (e.key === "ArrowRight") { e.preventDefault(); moveFc(1); return; }
+    if (e.key === "ArrowLeft") { e.preventDefault(); moveFc(-1); return; }
+    if (low === "r" && card) { e.preventDefault(); speakWithBrowser(card.term, 0.9); return; }
+    if (low === "f") { e.preventDefault(); toggleFcLang(); return; }
+    if (low === "s") { e.preventDefault(); addCurrentCardToSrs(); return; }
+    if (low === "t") {
+      e.preventDefault();
+      if (!state.fc.flipped) {
+        state.fc.flipped = true;
+        rerenderActiveFcHost(true);
+      } else {
+        document.getElementById("fc-type-input")?.focus();
+      }
+      return;
+    }
+    if (low === "h" && state.fc.flipped) { e.preventDefault(); giveFcHint(); return; }
+    if (low === "v" && state.fc.flipped) { e.preventDefault(); revealFcAnswer(); return; }
+    if (e.key === "1" && (state.fc.flipped || state.fc.answered)) { e.preventDefault(); rateFlashcard("need_review"); return; }
+    if (e.key === "2" && (state.fc.flipped || state.fc.answered)) { e.preventDefault(); rateFlashcard("remembered"); return; }
+  }
+
+  // 7. Roadmap Lesson navigation: [ / ] for prev/next lesson, 1/2/3 for Grammar tabs
+  if (state.view === "roadmap") {
+    if (e.key === "[") { e.preventDefault(); _navigateRoadmapItem(-1); return; }
+    if (e.key === "]") { e.preventDefault(); _navigateRoadmapItem(1); return; }
+    if (state.roadmapTrack === "grammar") {
+      if (e.key === "1") { e.preventDefault(); setGrammarMode("theory"); return; }
+      if (e.key === "2") { e.preventDefault(); setGrammarMode("quiz"); return; }
+      if (e.key === "3") { e.preventDefault(); setGrammarMode("production"); return; }
+    }
+  }
+
+  // 8. Listening Exam Room: Space toggles audio Play/Pause
+  if (state.view === "bank" && state.activeListening && !document.getElementById("exam-room-panel")?.classList.contains("hidden")) {
+    if (e.code === "Space" || e.key === " ") {
+      e.preventDefault();
+      const aud = document.getElementById("ls-audio");
+      if (aud) {
+        if (aud.paused) aud.play();
+        else aud.pause();
+      } else if ("speechSynthesis" in window && window.speechSynthesis.speaking) {
+        stopBrowserSpeech();
+      } else {
+        speakDialogueWithBrowser(state.activeListening.dialogue);
+      }
+    }
   }
 });
 
