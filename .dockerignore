@@ -13,3 +13,4 @@ __pycache__
 *.db-shm
 launch.py
 start_ielts_tutor.bat
+start_public_tunnel.bat

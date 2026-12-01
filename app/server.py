@@ -152,12 +152,13 @@ def _is_https_request(request: Request) -> bool:
 
 
 def _set_session_cookie(response: Response, request: Request, user_id: int) -> None:
+    is_https = _is_https_request(request)
     response.set_cookie(
         key=SESSION_COOKIE,
         value=_sign_session(user_id),
         httponly=True,
-        samesite="lax",
-        secure=_is_https_request(request),
+        samesite="none" if is_https else "lax",
+        secure=is_https,
         max_age=SESSION_TTL_SECONDS,
         path="/",
     )
@@ -532,7 +533,13 @@ def api_auth_login(payload: LoginPayload, request: Request, response: Response) 
 
 @app.post("/api/auth/logout")
 def api_auth_logout(request: Request, response: Response) -> dict[str, Any]:
-    response.delete_cookie(SESSION_COOKIE, path="/")
+    is_https = _is_https_request(request)
+    response.delete_cookie(
+        SESSION_COOKIE,
+        path="/",
+        samesite="none" if is_https else "lax",
+        secure=is_https,
+    )
     if not is_public_mode():
         response.set_cookie(
             key=LOGOUT_FLAG_COOKIE,
