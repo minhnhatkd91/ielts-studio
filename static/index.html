@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IELTS Studio. — Học chắc từng chặng, chạm đích Band 5.5+</title>
+  <link rel="stylesheet" href="/static/styles.css?v=8" />
+</head>
+<body>
+  <!-- Sticky Top Navbar (5 clean destinations) -->
+  <header class="top-nav">
+    <div class="nav-inner">
+      <div class="brand-link" onclick="switchView('home')">
+        <span class="brand-wordmark">IELTS Studio<span class="brand-dot">.</span></span>
+        <span class="brand-tag">LỘ TRÌNH 5.0 – 5.5+ CÁ NHÂN</span>
+      </div>
+
+      <nav class="nav-links" aria-label="Điều hướng chính">
+        <button class="nav-tab active" data-view="home">Trang chủ</button>
+        <button class="nav-tab" data-view="roadmap">Lộ trình</button>
+        <button class="nav-tab" data-view="review">Ôn tập <span class="nav-count" id="nav-review-count">0</span></button>
+        <button class="nav-tab" data-view="bank">Kho đề <span class="nav-count" id="nav-bank-count">188</span></button>
+        <button class="nav-tab" data-view="tools">Công cụ AI</button>
+      </nav>
+
+      <div class="nav-right">
+        <span class="status-pill mint" id="nav-target-pill">Mục tiêu 5.5</span>
+        <button class="btn btn-sm btn-mint hidden" id="open-auth-btn">Đăng nhập</button>
+        <button class="btn btn-sm btn-ghost" id="open-settings-btn">👤 <span id="nav-user-label">Tài khoản</span></button>
+      </div>
+    </div>
+  </header>
+
+  <div id="api-alert-strip" class="alert-strip hidden">
+    <div class="alert-inner">
+      <span id="alert-strip-text">👋 Bạn đang học ở chế độ Khách. Đăng nhập miễn phí để lưu tiến độ riêng và chấm bài cùng AI!</span>
+      <button class="btn btn-mint btn-sm" id="alert-strip-btn" onclick="openAuthModal('register')">Đăng ký miễn phí</button>
+    </div>
+  </div>
+
+  <main class="page-container">
+    <!-- ==================== VIEW 1: TRANG CHỦ ==================== -->
+    <section id="view-home" class="view-section active">
+      <!-- Hero Banner -->
+      <div class="card-teal hero-card">
+        <div>
+          <div class="eyebrow mint">HỌC THEO LỘ TRÌNH · CHẮC MỐC IELTS 5.0–5.5+</div>
+          <h1 class="hero-title">Học theo từng chặng,<br/><span class="hl">nhớ sâu từng bài.</span></h1>
+          <p class="muted" style="max-width:520px;font-size:15px;color:#d5e2f2;">
+            Không nhảy cóc vào đề khó, không học lan man C1/C2. Vá gọn lỗ hổng câu &amp; collocation trước, rồi luyện chắc 4 kỹ năng với 188 đề có sẵn và Giám khảo AI.
+          </p>
+          <div class="hero-kpi-row">
+            <div class="hero-kpi">
+              <div class="hero-kpi-num" id="kpi-grammar">8 bài</div>
+              <div class="hero-kpi-label">Ngữ pháp · 72 câu 3 mức</div>
+            </div>
+            <div class="hero-kpi">
+              <div class="hero-kpi-num" id="kpi-vocab">80 thẻ</div>
+              <div class="hero-kpi-label">8 chủ đề Active Recall</div>
+            </div>
+            <div class="hero-kpi">
+              <div class="hero-kpi-num" id="kpi-bank">188 đề</div>
+              <div class="hero-kpi-label">4 kỹ năng mở tức thì</div>
+            </div>
+          </div>
+          <div class="btn-group">
+            <button class="btn btn-mint btn-lg" onclick="openRoadmapTrack('grammar')">Bắt đầu Lộ trình ngay →</button>
+            <button class="btn btn-teal btn-lg" onclick="openRoadmapTrack('vocab')">Học thẻ Từ vựng</button>
+          </div>
+        </div>
+        <!-- Original Minimalist Study Illustration -->
+        <div class="hero-art" aria-hidden="true">
+          <svg viewBox="0 0 280 220" width="260" height="205" fill="none">
+            <path d="M24 176 C 72 195, 198 168, 256 96" stroke="#F4C661" stroke-width="14" stroke-linecap="round" opacity="0.22"/>
+            <path d="M34 168 C 84 184, 194 156, 248 92" stroke="#F4C661" stroke-width="4" stroke-linecap="round"/>
+            <rect x="46" y="40" width="144" height="108" rx="16" fill="#FBF9F4" stroke="#D9D1C3" stroke-width="2"/>
+            <rect x="64" y="60" width="66" height="10" rx="5" fill="#162D4E"/>
+            <rect x="64" y="80" width="108" height="7" rx="3.5" fill="#CBD5E1"/>
+            <rect x="64" y="96" width="88" height="7" rx="3.5" fill="#CBD5E1"/>
+            <rect x="64" y="116" width="56" height="16" rx="8" fill="#FDF1F0" stroke="#C53B32" stroke-width="1.5"/>
+            <circle cx="206" cy="68" r="28" fill="#F4C661" stroke="#FFFFFF" stroke-width="2.5"/>
+            <path d="M196 68 L203 75 L218 60" stroke="#162D4E" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+            <rect x="136" y="132" width="118" height="50" rx="14" fill="#FFFFFF" stroke="#E4DED2" stroke-width="1.5"/>
+            <text x="150" y="153" fill="#C53B32" font-size="10.5" font-weight="800" letter-spacing="0.06em">BAND GOAL</text>
+            <text x="150" y="172" fill="#162D4E" font-size="14.5" font-weight="800">5.5+ IELTS</text>
+          </svg>
+        </div>
+      </div>
+
+      <!-- 6-Stage Growth & Weekly Activity Card -->
+      <div class="card growth-card">
+        <div>
+          <div class="eyebrow amber">HÀNH TRÌNH TRƯỞNG THÀNH · 6 CHẶNG</div>
+          <div style="display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+            <h2 id="growth-stage-title">01 Hạt giống</h2>
+            <span class="status-pill mint" id="growth-xp-label">0 / 100 XP</span>
+          </div>
+          <p class="muted" id="growth-stage-desc">Bắt đầu gieo nền tảng ngữ pháp &amp; từ vựng mỗi ngày.</p>
+          <div class="bar-track mt-sm"><div class="bar-fill" id="growth-xp-bar" style="width:0%"></div></div>
+          <div class="stage-track" id="growth-stages-row"></div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:10px;">
+            <div>
+              <div class="eyebrow" style="margin-bottom:4px;">LỊCH HỌC TUẦN NÀY</div>
+              <div class="week-strip" id="weekly-strip"></div>
+            </div>
+            <div style="text-align:right;">
+              <div class="eyebrow" style="margin-bottom:2px;">CHUỖI NGÀY HỌC</div>
+              <div style="font-size:22px;font-weight:800;color:var(--amber);" id="home-streak-val">0 ngày</div>
+            </div>
+          </div>
+        </div>
+        <div class="hero-art" id="growth-plant-art" aria-hidden="true"></div>
+      </div>
+
+      <!-- Choose Learning Track (3-col) -->
+      <div>
+        <div class="eyebrow">CHỌN NỘI DUNG HỌC</div>
+        <h2>Lộ trình nền tảng cho mốc IELTS 5.0–5.5</h2>
+        <div class="grid-3 mt-sm">
+          <div class="feature-card" onclick="openRoadmapTrack('grammar')">
+            <div style="display:flex;align-items:center;gap:12px;">
+              <span class="num-badge mint">01</span>
+              <div>
+                <h3>Ngữ pháp &amp; Các loại câu</h3>
+                <div class="muted" id="home-grammar-stat">8 bài Bento · 72 câu 3 mức</div>
+              </div>
+            </div>
+            <p class="muted">Câu đơn/ghép/phức, 5 thì cốt lõi, Hòa hợp Chủ–Vị, Verb Patterns, Mệnh đề quan hệ &amp; Khung câu ăn điểm 5.5.</p>
+            <span class="card-arrow">Vào học →</span>
+          </div>
+
+          <div class="feature-card" onclick="openRoadmapTrack('vocab')">
+            <div style="display:flex;align-items:center;gap:12px;">
+              <span class="num-badge coral">02</span>
+              <div>
+                <h3>Từ vựng theo 8 chủ đề</h3>
+                <div class="muted" id="home-vocab-stat">80 thẻ Active Recall</div>
+              </div>
+            </div>
+            <p class="muted">Học thẻ chủ động: lật thẻ → gõ lại cụm từ trong 2 câu song ngữ đục lỗ <span style="color:var(--mint);font-weight:700;">•••</span> + cách dùng Collocation chuẩn.</p>
+            <span class="card-arrow">Học thẻ →</span>
+          </div>
+
+          <div class="feature-card" onclick="openRoadmapTrack('drills')">
+            <div style="display:flex;align-items:center;gap:12px;">
+              <span class="num-badge amber">03</span>
+              <div>
+                <h3>Thực hành Nền 5.0–5.5</h3>
+                <div class="muted">70 bài sửa lỗi · dịch · nghe chép</div>
+              </div>
+            </div>
+            <p class="muted">20 câu Sửa lỗi sai kinh điển, 20 Collocation, 15 câu Dịch Việt→Anh có AI sửa, và 15 câu Nghe chép chính tả Part 1.</p>
+            <span class="card-arrow">Luyện ngay →</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tools & 4-Skill Band Snapshot -->
+      <div>
+        <div class="eyebrow">CÔNG CỤ AI &amp; 4 KỸ NĂNG IELTS</div>
+        <h2>Phòng luyện &amp; Chấm bài cùng Giám khảo AI</h2>
+        <div class="grid-3 mt-sm">
+          <div class="feature-card" onclick="openAiTool('writing2')">
+            <div class="eyebrow mint">WRITING GRADER · 4 TIÊU CHÍ</div>
+            <h3>Chấm IELTS Writing Task 1 &amp; 2</h3>
+            <p class="muted">Đếm từ, bấm giờ, chấm sát 4 tiêu chí 25%, sửa lỗi từng câu và viết lại bản nâng cấp.</p>
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <span class="status-pill" id="home-band-writing">Writing: —</span>
+              <span class="card-arrow">Mở →</span>
+            </div>
+          </div>
+
+          <div class="feature-card" onclick="openAiTool('speaking')">
+            <div class="eyebrow coral">SPEAKING EXAMINER · MIC + SHADOWING</div>
+            <h3>Phòng thi Speaking AI</h3>
+            <p class="muted">Giám khảo đọc câu hỏi, ghi âm qua mic trình duyệt, chấm 4 tiêu chí + tạo audio mẫu luyện nhại theo.</p>
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <span class="status-pill" id="home-band-speaking">Speaking: —</span>
+              <span class="card-arrow">Mở →</span>
+            </div>
+          </div>
+
+          <div class="feature-card" onclick="switchView('bank')">
+            <div class="eyebrow amber">KHO 188 ĐỀ · MỞ TỨC THÌ</div>
+            <h3>Listening · Reading · Test 4 kỹ năng</h3>
+            <p class="muted">17 đề Listening Part 1–4 có audio, 19 bài Reading kèm dẫn chứng paraphrase và 3 bài Test đầu vào.</p>
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <span class="status-pill" id="home-band-lr">L: — · R: —</span>
+              <span class="card-arrow">Mở kho →</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Personal 6-Week Roadmap + Band Chart -->
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <div class="eyebrow mint">KẾ HOẠCH CÁ NHÂN</div>
+              <h3>Lộ trình 6 tuần chạm đích 5.0–5.5</h3>
+            </div>
+            <button class="btn btn-sm btn-ghost" onclick="openAiTool('placement')">Test 4 kỹ năng</button>
+          </div>
+          <div id="home-diagnosis-box" class="card-amber hidden" style="margin-bottom:12px;font-size:13px;"></div>
+          <div id="home-roadmap-list" style="max-height:340px;overflow-y:auto;"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <div class="eyebrow">BIỂU ĐỒ ĐIỂM BAND</div>
+              <h3>Tiến độ luyện tập của bạn</h3>
+            </div>
+            <span class="status-pill" id="home-overall-pill">Overall: Chưa test</span>
+          </div>
+          <div id="home-chart-box" class="chart-box"></div>
+          <div class="eyebrow mt-md">HOẠT ĐỘNG GẦN ĐÂY</div>
+          <div id="home-recent-list"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 2: LỘ TRÌNH (2-COLUMN STUDIO) ==================== -->
+    <section id="view-roadmap" class="view-section">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;">
+        <div class="pill-tabs" id="roadmap-track-switcher">
+          <button class="pill-tab active" data-rtrack="grammar">📘 Ngữ pháp 5.0–5.5 (8 bài)</button>
+          <button class="pill-tab" data-rtrack="vocab">🃏 Từ vựng chủ đề (80 thẻ)</button>
+          <button class="pill-tab" data-rtrack="drills">🔧 Thực hành Nền (Sửa lỗi · Dịch · Dictation)</button>
+        </div>
+        <span class="status-pill mint" id="roadmap-xp-pill">0 XP</span>
+      </div>
+
+      <div id="roadmap-content"></div>
+    </section>
+
+    <!-- ==================== VIEW 3: ÔN TẬP (SRS HUB) ==================== -->
+    <section id="view-review" class="view-section">
+      <div class="card-head">
+        <div>
+          <div class="eyebrow mint">SPACED REPETITION · ACTIVE RECALL</div>
+          <h1>Bộ thẻ ôn tập của bạn</h1>
+          <p class="muted" id="review-subtitle">Gom mọi thẻ từ vựng và câu ví dụ ngữ pháp bạn bấm "+ Ôn tập" vào đây để luyện gõ nhớ chủ động.</p>
+        </div>
+        <div class="btn-group">
+          <button class="btn btn-mint" id="btn-start-srs">▶ Ôn ngay (Active Recall)</button>
+          <button class="btn btn-teal" id="btn-open-add-card">+ Tạo thẻ mới</button>
+          <button class="btn btn-ghost" id="btn-open-bulk-card">📋 Dán hàng loạt</button>
+        </div>
+      </div>
+
+      <div id="srs-player-mount" class="hidden"></div>
+
+      <div id="review-deck-container" class="card">
+        <div class="card-head">
+          <div class="pill-tabs" id="review-filter-tabs">
+            <button class="pill-tab active" data-rfilter="all">Tất cả thẻ</button>
+            <button class="pill-tab" data-rfilter="due">Cần ôn</button>
+            <button class="pill-tab" data-rfilter="mastered">Đã nhớ</button>
+          </div>
+          <input type="text" id="review-search" placeholder="🔍 Tìm thẻ trong bộ ôn..." style="max-width:250px;margin-top:0;" />
+        </div>
+        <div id="review-card-list"></div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 4: KHO ĐỀ (188 IELTS EXERCISES + EXAM ROOM) ==================== -->
+    <section id="view-bank" class="view-section">
+      <div id="bank-browser-panel">
+        <div class="card">
+          <div class="card-head">
+            <div>
+              <div class="eyebrow amber">KHO ĐỀ TỨC THÌ · KHÔNG CẦN CHỜ AI</div>
+              <h2>Kho 188 đề luyện thi IELTS 4 Kỹ năng</h2>
+              <p class="muted">Chọn trực tiếp bất kỳ đề Listening, Reading, Writing, Speaking hoặc Test đầu vào nào để làm ngay.</p>
+            </div>
+            <div class="btn-group">
+              <button class="btn btn-teal btn-sm" onclick="openAiTool('placement')">🎯 Làm Test đầu vào</button>
+              <button class="btn btn-ghost btn-sm" id="btn-bank-add-modal">✨ AI soạn thêm đề</button>
+            </div>
+          </div>
+
+          <div class="grid-4 mt-sm" id="bank-skill-tiles"></div>
+
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:18px;">
+            <div class="pill-tabs" id="bank-filter-pills">
+              <button class="pill-tab active" data-bskill="all">Tất cả</button>
+              <button class="pill-tab" data-bskill="listening">🎧 Listening</button>
+              <button class="pill-tab" data-bskill="reading">📖 Reading</button>
+              <button class="pill-tab" data-bskill="writing">✍️ Writing</button>
+              <button class="pill-tab" data-bskill="speaking">🎙️ Speaking</button>
+              <button class="pill-tab" data-bskill="placement">🎯 Test đầu vào</button>
+            </div>
+            <input type="text" id="bank-search" placeholder="🔍 Tìm chủ đề (VD: education, travel)..." style="min-width:270px;max-width:340px;margin-top:0;" />
+          </div>
+          <div id="bank-items-list" class="mt-md"></div>
+        </div>
+      </div>
+
+      <!-- Active Exam Room (shown when user opens a Listening / Reading / Placement item) -->
+      <div id="exam-room-panel" class="hidden"></div>
+    </section>
+
+    <!-- ==================== VIEW 5: CÔNG CỤ AI ==================== -->
+    <section id="view-tools" class="view-section">
+      <div class="pill-tabs" id="tools-switcher">
+        <button class="pill-tab active" data-tool="writing2">✍️ Chấm Writing Task 2</button>
+        <button class="pill-tab" data-tool="writing1">📊 Chấm Writing Task 1</button>
+        <button class="pill-tab" data-tool="speaking">🎙️ Phòng thi Speaking AI</button>
+        <button class="pill-tab" data-tool="placement">🎯 Test đầu vào 4 Kỹ năng</button>
+        <button class="pill-tab" data-tool="tutor">💬 Gia sư AI 1-kèm-1</button>
+        <button class="pill-tab" data-tool="history">🗂️ Lịch sử bài chấm</button>
+      </div>
+      <div id="tools-stage"></div>
+    </section>
+  </main>
+
+  <!-- Floating Bottom-Left Study Utilities (Zen & Sổ tay) -->
+  <div class="floating-tools">
+    <button class="float-pill" id="btn-zen-toggle" title="Chế độ tập trung không xao nhãng (Esc để thoát)">🧘 Zen</button>
+    <button class="float-pill" id="btn-notes-toggle" title="Mở sổ tay ghi chú cá nhân">📓 Sổ tay</button>
+  </div>
+
+  <!-- Slide-over Study Notes Drawer -->
+  <aside id="notes-drawer" class="notes-drawer hidden">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <div>
+        <div class="eyebrow mint" style="margin:0;">SỔ TAY CÁ NHÂN</div>
+        <strong style="font-size:15px;">Ghi chú nhanh trong lúc học</strong>
+      </div>
+      <button class="icon-btn" id="btn-notes-close">✕</button>
+    </div>
+    <textarea id="study-notes-textarea" rows="10" placeholder="Ghi lại cấu trúc hay quên, lỗi sai vừa mắc, hoặc ý tưởng Speaking Part 2 của bạn... (tự động lưu)"></textarea>
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <span class="muted" id="notes-save-status">Tự động lưu trên máy</span>
+      <button class="btn btn-mint btn-sm" id="btn-notes-save">Lưu ngay</button>
+    </div>
+  </aside>
+
+  <!-- Auth Modal (Login / Register) -->
+  <div id="auth-modal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="auth-modal-title">🎓 Tài khoản IELTS Studio</h3>
+        <button class="icon-btn" onclick="closeModal('auth-modal')">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="pill-tabs" style="margin-bottom:6px;">
+          <button class="pill-tab active" id="auth-tab-login" onclick="switchAuthTab('login')">Đăng nhập</button>
+          <button class="pill-tab" id="auth-tab-register" onclick="switchAuthTab('register')">Tạo tài khoản miễn phí</button>
+        </div>
+        <p class="muted" id="auth-hint" style="margin-bottom:4px;">Mỗi tài khoản có tiến độ XP, 6 chặng, bộ thẻ Ôn tập, Sổ tay và lịch sử chấm bài hoàn toàn riêng biệt.</p>
+
+        <div id="auth-register-extra" class="hidden" style="display:flex;flex-direction:column;gap:10px;">
+          <label>Tên hiển thị của bạn:
+            <input type="text" id="auth-name" placeholder="VD: Minh Anh" />
+          </label>
+          <div class="grid-2">
+            <label>Hình thức thi:
+              <select id="auth-exam-type">
+                <option value="Academic">IELTS Academic</option>
+                <option value="General Training">IELTS General Training</option>
+              </select>
+            </label>
+            <label>Mục tiêu Band:
+              <select id="auth-target-band">
+                <option value="5.0">Band 5.0</option>
+                <option value="5.5" selected>Band 5.5</option>
+                <option value="6.0">Band 6.0</option>
+                <option value="6.5">Band 6.5</option>
+                <option value="7.0">Band 7.0</option>
+                <option value="7.5">Band 7.5</option>
+              </select>
+            </label>
+          </div>
+        </div>
+
+        <label>Tên đăng nhập (không dấu, 3–24 ký tự):
+          <input type="text" id="auth-username" placeholder="VD: minhanh99" autocomplete="username" />
+        </label>
+        <label>Mật khẩu (tối thiểu 6 ký tự):
+          <input type="password" id="auth-password" placeholder="••••••" autocomplete="current-password" />
+        </label>
+        <div id="auth-error-box" class="drill-feedback wrong hidden"></div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-ghost" onclick="closeModal('auth-modal')">Để sau</button>
+        <button class="btn btn-mint" id="btn-auth-submit">Đăng nhập</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Account & Settings Modal -->
+  <div id="settings-modal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="settings-modal-title">👤 Tài khoản &amp; Cài đặt</h3>
+        <button class="icon-btn" onclick="closeModal('settings-modal')">✕</button>
+      </div>
+      <div class="modal-body">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 12px;background:var(--bg);border:1px solid var(--border);border-radius:12px;">
+          <div>
+            <strong id="set-account-badge">Tài khoản</strong>
+            <div class="muted" id="set-ai-quota-hint" style="font-size:12px;">Lượt chấm AI hôm nay: —</div>
+          </div>
+          <button class="btn btn-sm btn-coral" id="btn-logout-account">Đăng xuất</button>
+        </div>
+
+        <label>Tên hiển thị của bạn:
+          <input type="text" id="set-name" placeholder="Học viên IELTS" />
+        </label>
+        <div class="grid-2">
+          <label>Hình thức thi:
+            <select id="set-exam-type">
+              <option value="Academic">IELTS Academic</option>
+              <option value="General Training">IELTS General Training</option>
+            </select>
+          </label>
+          <label>Mục tiêu Band:
+            <select id="set-target-band">
+              <option value="5.0">Band 5.0</option>
+              <option value="5.5">Band 5.5</option>
+              <option value="6.0">Band 6.0</option>
+              <option value="6.5">Band 6.5</option>
+              <option value="7.0">Band 7.0</option>
+              <option value="7.5">Band 7.5</option>
+              <option value="8.0">Band 8.0</option>
+            </select>
+          </label>
+        </div>
+
+        <details style="background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:10px 12px;">
+          <summary style="cursor:pointer;font-weight:600;font-size:13px;color:var(--mint);">🔑 Đổi mật khẩu tài khoản</summary>
+          <div style="display:flex;flex-direction:column;gap:8px;margin-top:10px;">
+            <input type="password" id="set-cur-pw" placeholder="Mật khẩu hiện tại" />
+            <input type="password" id="set-new-pw" placeholder="Mật khẩu mới (tối thiểu 6 ký tự)" />
+            <button class="btn btn-sm btn-teal" id="btn-change-pw" type="button">Cập nhật mật khẩu</button>
+          </div>
+        </details>
+
+        <!-- STRICTLY ADMIN-ONLY SERVER CONFIG -->
+        <div id="admin-ai-settings-section" class="hidden" style="display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--border);padding-top:12px;">
+          <div class="eyebrow coral" style="margin:0;">QUẢN TRỊ VIÊN · CẤU HÌNH GEMINI API</div>
+          <label>Model Gemini (Khuyên dùng <strong>Gemini 3.5 Flash-Lite</strong> cho gói miễn phí):
+            <select id="set-model"></select>
+          </label>
+          <label class="inline-check">
+            <input type="checkbox" id="set-prefetch-enabled" />
+            <span>Bật tự soạn đề chạy ngầm (nên tắt nếu dùng gói miễn phí)</span>
+          </label>
+          <div id="admin-api-key-box">
+            <label>Gemini API Key (<a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">Google AI Studio ↗</a>):
+              <input type="password" id="set-api-key" placeholder="AIzaSy... (để trống nếu giữ nguyên key cũ)" />
+              <small class="muted" id="set-key-hint"></small>
+            </label>
+          </div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-ghost" onclick="closeModal('settings-modal')">Hủy</button>
+        <button class="btn btn-mint" id="save-settings-btn">Lưu cài đặt</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add / Bulk Vocab Modal -->
+  <div id="vocab-modal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="vocab-modal-title">+ Tạo thẻ ôn tập mới</h3>
+        <button class="icon-btn" onclick="closeModal('vocab-modal')">✕</button>
+      </div>
+      <div class="modal-body" id="vocab-modal-body"></div>
+    </div>
+  </div>
+
+  <!-- AI Add To Bank Modal -->
+  <div id="bank-ai-modal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>✨ AI soạn thêm 1 đề mới vào Kho</h3>
+        <button class="icon-btn" onclick="closeModal('bank-ai-modal')">✕</button>
+      </div>
+      <div class="modal-body">
+        <label>Chọn kỹ năng &amp; dạng bài:
+          <select id="bank-ai-skill">
+            <option value="listening|Part 1">🎧 Listening — Part 1 (Hội thoại đời sống)</option>
+            <option value="listening|Part 2">🎧 Listening — Part 2 (Độc thoại)</option>
+            <option value="listening|Part 3">🎧 Listening — Part 3 (Thảo luận học thuật)</option>
+            <option value="reading|Academic">📖 Reading — Academic</option>
+            <option value="reading|General Training">📖 Reading — General Training</option>
+            <option value="writing|Task 2">✍️ Writing — Task 2</option>
+            <option value="writing|Task 1">✍️ Writing — Task 1</option>
+            <option value="speaking|Part 1">🎙️ Speaking — Part 1</option>
+            <option value="speaking|Part 2">🎙️ Speaking — Part 2 (Cue Card)</option>
+          </select>
+        </label>
+        <label>Chủ đề muốn soạn (tùy chọn):
+          <input type="text" id="bank-ai-topic" placeholder="VD: Travel, Coffee, Public transport, Education..." />
+        </label>
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-ghost" onclick="closeModal('bank-ai-modal')">Hủy</button>
+        <button class="btn btn-mint" id="btn-confirm-bank-ai">Tạo &amp; Lưu vào kho</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- History Detail Modal -->
+  <div id="history-modal" class="modal hidden">
+    <div class="modal-card modal-wide">
+      <div class="modal-head">
+        <h3 id="history-modal-title">Chi tiết bài chấm</h3>
+        <button class="icon-btn" onclick="closeModal('history-modal')">✕</button>
+      </div>
+      <div class="modal-body" id="history-modal-body"></div>
+    </div>
+  </div>
+
+  <div id="loading-overlay" class="loading-overlay hidden">
+    <div class="spinner"></div>
+    <div id="loading-text">Gia sư Gemini đang xử lý...</div>
+  </div>
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="/static/app.js?v=8"></script>
+</body>
+</html>
