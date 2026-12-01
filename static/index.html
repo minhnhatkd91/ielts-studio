@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>IELTS Studio. — Học chắc từng chặng, chạm đích Band 5.5+</title>
-  <link rel="stylesheet" href="/static/styles.css?v=8" />
+  <link rel="stylesheet" href="/static/styles.css?v=10" />
 </head>
 <body>
   <!-- Sticky Top Navbar (5 clean destinations) -->
@@ -19,7 +19,7 @@
         <button class="nav-tab active" data-view="home">Trang chủ</button>
         <button class="nav-tab" data-view="roadmap">Lộ trình</button>
         <button class="nav-tab" data-view="review">Ôn tập <span class="nav-count" id="nav-review-count">0</span></button>
-        <button class="nav-tab" data-view="bank">Kho đề <span class="nav-count" id="nav-bank-count">188</span></button>
+        <button class="nav-tab" data-view="bank">Kho đề <span class="nav-count" id="nav-bank-count">196</span></button>
         <button class="nav-tab" data-view="tools">Công cụ AI</button>
       </nav>
 
@@ -46,21 +46,21 @@
         <div>
           <div class="eyebrow mint">HỌC THEO LỘ TRÌNH · CHẮC MỐC IELTS 5.0–5.5+</div>
           <h1 class="hero-title">Học theo từng chặng,<br/><span class="hl">nhớ sâu từng bài.</span></h1>
-          <p class="muted" style="max-width:520px;font-size:15px;color:#d5e2f2;">
-            Không nhảy cóc vào đề khó, không học lan man C1/C2. Vá gọn lỗ hổng câu &amp; collocation trước, rồi luyện chắc 4 kỹ năng với 188 đề có sẵn và Giám khảo AI.
+          <p class="muted" style="max-width:540px;font-size:15px;color:#d5e2f2;">
+            Không nhảy cóc vào đề khó, không học lan man C1/C2. Xây chắc 16 chuyên đề Ngữ pháp ứng dụng, 280 thẻ Từ vựng &amp; Paraphrase, 6 bài Phát âm IPA, 8 bài Kỹ năng làm bài rồi luyện sức bền trên <span id="hero-bank-inline">196</span> đề 4 kỹ năng cùng Giám khảo AI.
           </p>
           <div class="hero-kpi-row">
             <div class="hero-kpi">
-              <div class="hero-kpi-num" id="kpi-grammar">8 bài</div>
-              <div class="hero-kpi-label">Ngữ pháp · 72 câu 3 mức</div>
+              <div class="hero-kpi-num" id="kpi-grammar">16 bài</div>
+              <div class="hero-kpi-label">Ngữ pháp · 144 quiz + 64 viết câu</div>
             </div>
             <div class="hero-kpi">
-              <div class="hero-kpi-num" id="kpi-vocab">80 thẻ</div>
-              <div class="hero-kpi-label">8 chủ đề Active Recall</div>
+              <div class="hero-kpi-num" id="kpi-vocab">280 thẻ</div>
+              <div class="hero-kpi-label">14 chủ đề · Paraphrase &amp; SM-2</div>
             </div>
             <div class="hero-kpi">
-              <div class="hero-kpi-num" id="kpi-bank">188 đề</div>
-              <div class="hero-kpi-label">4 kỹ năng mở tức thì</div>
+              <div class="hero-kpi-num" id="kpi-bank">196 đề</div>
+              <div class="hero-kpi-label">4 kỹ năng · Level 1 → Chuẩn thi</div>
             </div>
           </div>
           <div class="btn-group">
@@ -112,20 +112,20 @@
         <div class="hero-art" id="growth-plant-art" aria-hidden="true"></div>
       </div>
 
-      <!-- Choose Learning Track (3-col) -->
+      <!-- Choose Learning Track (5 structured modules) -->
       <div>
         <div class="eyebrow">CHỌN NỘI DUNG HỌC</div>
-        <h2>Lộ trình nền tảng cho mốc IELTS 5.0–5.5</h2>
+        <h2>Giáo trình nền tảng toàn diện cho mốc IELTS 5.0–5.5+</h2>
         <div class="grid-3 mt-sm">
           <div class="feature-card" onclick="openRoadmapTrack('grammar')">
             <div style="display:flex;align-items:center;gap:12px;">
               <span class="num-badge mint">01</span>
               <div>
-                <h3>Ngữ pháp &amp; Các loại câu</h3>
-                <div class="muted" id="home-grammar-stat">8 bài Bento · 72 câu 3 mức</div>
+                <h3>Ngữ pháp ứng dụng (3 Chặng)</h3>
+                <div class="muted" id="home-grammar-stat">16 bài · 144 câu + 64 bài viết câu</div>
               </div>
             </div>
-            <p class="muted">Câu đơn/ghép/phức, 5 thì cốt lõi, Hòa hợp Chủ–Vị, Verb Patterns, Mệnh đề quan hệ &amp; Khung câu ăn điểm 5.5.</p>
+            <p class="muted">Từ loại, Mạo từ, 6 thì, SVA, Mệnh đề quan hệ/trạng ngữ/danh ngữ, Bị động, So sánh Task 1, Điều kiện &amp; Luyện viết/biến đổi câu.</p>
             <span class="card-arrow">Vào học →</span>
           </div>
 
@@ -133,23 +133,48 @@
             <div style="display:flex;align-items:center;gap:12px;">
               <span class="num-badge coral">02</span>
               <div>
-                <h3>Từ vựng theo 8 chủ đề</h3>
-                <div class="muted" id="home-vocab-stat">80 thẻ Active Recall</div>
+                <h3>Từ vựng &amp; Paraphrase (14 chủ đề)</h3>
+                <div class="muted" id="home-vocab-stat">280 thẻ Active Recall · Task 1 &amp; 2</div>
               </div>
             </div>
-            <p class="muted">Học thẻ chủ động: lật thẻ → gõ lại cụm từ trong 2 câu song ngữ đục lỗ <span style="color:var(--mint);font-weight:700;">•••</span> + cách dùng Collocation chuẩn.</p>
+            <p class="muted">Học 280 thẻ kèm Paraphrase, Word Family, game Ghép từ đồng nghĩa, bộ từ Biểu đồ Task 1 &amp; Từ nối Task 2, ôn nhắc lại theo chu kỳ SM-2.</p>
             <span class="card-arrow">Học thẻ →</span>
+          </div>
+
+          <div class="feature-card" onclick="openRoadmapTrack('pronunciation')">
+            <div style="display:flex;align-items:center;gap:12px;">
+              <span class="num-badge amber">03</span>
+              <div>
+                <h3>Phát âm IPA &amp; Nghe nền Part 1</h3>
+                <div class="muted" id="home-pron-stat">6 bài IPA · 20 bài nghe số &amp; đánh vần</div>
+              </div>
+            </div>
+            <p class="muted">Sửa cặp nguyên âm/phụ âm dễ nhầm, âm cuối -s/-ed, trọng âm, nối âm và luyện 20 câu nghe số -teen/-ty, đánh vần tên riêng &amp; bẫy tự sửa lời.</p>
+            <span class="card-arrow">Luyện âm →</span>
+          </div>
+        </div>
+        <div class="grid-2 mt-sm">
+          <div class="feature-card" onclick="openRoadmapTrack('microskills')">
+            <div style="display:flex;align-items:center;gap:12px;">
+              <span class="num-badge mint">04</span>
+              <div>
+                <h3>Kỹ năng làm bài cầm tay chỉ việc</h3>
+                <div class="muted" id="home-micro-stat">8 bài chiến thuật 4 kỹ năng</div>
+              </div>
+            </div>
+            <p class="muted">Skimming/Scanning, TFNG, đoán chỗ trống Listening, viết Overview &amp; Body Task 1, Mở bài + đoạn PEEL Task 2, công thức A.R.E &amp; dàn ý 1 phút Speaking.</p>
+            <span class="card-arrow">Học chiến thuật →</span>
           </div>
 
           <div class="feature-card" onclick="openRoadmapTrack('drills')">
             <div style="display:flex;align-items:center;gap:12px;">
-              <span class="num-badge amber">03</span>
+              <span class="num-badge coral">05</span>
               <div>
                 <h3>Thực hành Nền 5.0–5.5</h3>
-                <div class="muted">70 bài sửa lỗi · dịch · nghe chép</div>
+                <div class="muted">70 bài sửa lỗi · collocation · dịch · nghe chép</div>
               </div>
             </div>
-            <p class="muted">20 câu Sửa lỗi sai kinh điển, 20 Collocation, 15 câu Dịch Việt→Anh có AI sửa, và 15 câu Nghe chép chính tả Part 1.</p>
+            <p class="muted">20 câu Sửa lỗi sai kinh điển, 20 Collocation, 15 câu Dịch Việt→Anh có AI sửa sát Band 5.5, và 15 câu Nghe chép chính tả câu hoàn chỉnh.</p>
             <span class="card-arrow">Luyện ngay →</span>
           </div>
         </div>
@@ -181,9 +206,9 @@
           </div>
 
           <div class="feature-card" onclick="switchView('bank')">
-            <div class="eyebrow amber">KHO 188 ĐỀ · MỞ TỨC THÌ</div>
+            <div class="eyebrow amber">KHO <span id="home-bank-card-count">196</span> ĐỀ · 3 MỨC ĐỘ</div>
             <h3>Listening · Reading · Test 4 kỹ năng</h3>
-            <p class="muted">17 đề Listening Part 1–4 có audio, 19 bài Reading kèm dẫn chứng paraphrase và 3 bài Test đầu vào.</p>
+            <p class="muted">Đủ Level 1 (nền tảng) đến Level 3 chuẩn thi (Reading ~640+ từ / 13 câu, Listening 10 câu/Part) kèm dẫn chứng paraphrase.</p>
             <div style="display:flex;justify-content:space-between;align-items:center;">
               <span class="status-pill" id="home-band-lr">L: — · R: —</span>
               <span class="card-arrow">Mở kho →</span>
@@ -225,9 +250,11 @@
     <section id="view-roadmap" class="view-section">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;">
         <div class="pill-tabs" id="roadmap-track-switcher">
-          <button class="pill-tab active" data-rtrack="grammar">📘 Ngữ pháp 5.0–5.5 (8 bài)</button>
-          <button class="pill-tab" data-rtrack="vocab">🃏 Từ vựng chủ đề (80 thẻ)</button>
-          <button class="pill-tab" data-rtrack="drills">🔧 Thực hành Nền (Sửa lỗi · Dịch · Dictation)</button>
+          <button class="pill-tab active" data-rtrack="grammar">📘 Ngữ pháp (16 bài)</button>
+          <button class="pill-tab" data-rtrack="vocab">🃏 Từ vựng &amp; Paraphrase (280 thẻ)</button>
+          <button class="pill-tab" data-rtrack="pronunciation">🗣️ Phát âm &amp; IPA (6 bài)</button>
+          <button class="pill-tab" data-rtrack="microskills">🧭 Kỹ năng làm bài (8 bài)</button>
+          <button class="pill-tab" data-rtrack="drills">🔧 Thực hành Nền</button>
         </div>
         <span class="status-pill mint" id="roadmap-xp-pill">0 XP</span>
       </div>
@@ -239,12 +266,12 @@
     <section id="view-review" class="view-section">
       <div class="card-head">
         <div>
-          <div class="eyebrow mint">SPACED REPETITION · ACTIVE RECALL</div>
-          <h1>Bộ thẻ ôn tập của bạn</h1>
-          <p class="muted" id="review-subtitle">Gom mọi thẻ từ vựng và câu ví dụ ngữ pháp bạn bấm "+ Ôn tập" vào đây để luyện gõ nhớ chủ động.</p>
+          <div class="eyebrow mint">SPACED REPETITION (SM-2) · CHU KỲ 1 → 3 → 7 → 14 → 30 NGÀY</div>
+          <h1>Bộ thẻ ôn tập ngắt quãng của bạn</h1>
+          <p class="muted" id="review-subtitle">Gom mọi thẻ từ vựng và mẫu câu bạn bấm "+ Ôn tập" vào đây — hệ thống tự hẹn ngày ôn lại theo thuật toán lặp ngắt quãng SM-2.</p>
         </div>
         <div class="btn-group">
-          <button class="btn btn-mint" id="btn-start-srs">▶ Ôn ngay (Active Recall)</button>
+          <button class="btn btn-mint" id="btn-start-srs">▶ Ôn thẻ đến hạn hôm nay</button>
           <button class="btn btn-teal" id="btn-open-add-card">+ Tạo thẻ mới</button>
           <button class="btn btn-ghost" id="btn-open-bulk-card">📋 Dán hàng loạt</button>
         </div>
@@ -256,8 +283,8 @@
         <div class="card-head">
           <div class="pill-tabs" id="review-filter-tabs">
             <button class="pill-tab active" data-rfilter="all">Tất cả thẻ</button>
-            <button class="pill-tab" data-rfilter="due">Cần ôn</button>
-            <button class="pill-tab" data-rfilter="mastered">Đã nhớ</button>
+            <button class="pill-tab" data-rfilter="due">Đến hạn hôm nay</button>
+            <button class="pill-tab" data-rfilter="mastered">Đã thuộc (14+ ngày)</button>
           </div>
           <input type="text" id="review-search" placeholder="🔍 Tìm thẻ trong bộ ôn..." style="max-width:250px;margin-top:0;" />
         </div>
@@ -265,15 +292,15 @@
       </div>
     </section>
 
-    <!-- ==================== VIEW 4: KHO ĐỀ (188 IELTS EXERCISES + EXAM ROOM) ==================== -->
+    <!-- ==================== VIEW 4: KHO ĐỀ (IELTS EXERCISES + 3 LEVELS + EXAM ROOM) ==================== -->
     <section id="view-bank" class="view-section">
       <div id="bank-browser-panel">
         <div class="card">
           <div class="card-head">
             <div>
-              <div class="eyebrow amber">KHO ĐỀ TỨC THÌ · KHÔNG CẦN CHỜ AI</div>
-              <h2>Kho 188 đề luyện thi IELTS 4 Kỹ năng</h2>
-              <p class="muted">Chọn trực tiếp bất kỳ đề Listening, Reading, Writing, Speaking hoặc Test đầu vào nào để làm ngay.</p>
+              <div class="eyebrow amber">KHO ĐỀ TỨC THÌ · 3 MỨC ĐỘ SỨC BỀN</div>
+              <h2>Kho <span id="bank-total-heading">196</span> đề luyện thi IELTS 4 Kỹ năng</h2>
+              <p class="muted">Từ Level 1 (luyện nền ngắn) đến Level 2 (trung cấp ~400 từ / 8 câu) và Level 3 chuẩn thi (Reading ~640+ từ / 13 câu, Listening 10 câu/Part).</p>
             </div>
             <div class="btn-group">
               <button class="btn btn-teal btn-sm" onclick="openAiTool('placement')">🎯 Làm Test đầu vào</button>
@@ -292,7 +319,13 @@
               <button class="pill-tab" data-bskill="speaking">🎙️ Speaking</button>
               <button class="pill-tab" data-bskill="placement">🎯 Test đầu vào</button>
             </div>
-            <input type="text" id="bank-search" placeholder="🔍 Tìm chủ đề (VD: education, travel)..." style="min-width:270px;max-width:340px;margin-top:0;" />
+            <input type="text" id="bank-search" placeholder="🔍 Tìm chủ đề (VD: education, travel)..." style="min-width:250px;max-width:340px;margin-top:0;" />
+          </div>
+          <div id="bank-level-bar" class="pill-tabs mt-sm" style="display:flex;flex-wrap:wrap;">
+            <button class="pill-tab active" data-blevel="all">Mọi độ dài / Level</button>
+            <button class="pill-tab" data-blevel="Level 1">Level 1 · Nền tảng (5–6 câu)</button>
+            <button class="pill-tab" data-blevel="Level 2">Level 2 · Trung cấp (8 câu · ~400 từ)</button>
+            <button class="pill-tab" data-blevel="Level 3">Level 3 · Chuẩn thi (10–13 câu · ~640+ từ)</button>
           </div>
           <div id="bank-items-list" class="mt-md"></div>
         </div>
@@ -527,6 +560,6 @@
   </div>
   <div id="toast" class="toast hidden"></div>
 
-  <script src="/static/app.js?v=9"></script>
+  <script src="/static/app.js?v=10"></script>
 </body>
 </html>

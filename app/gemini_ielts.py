@@ -39,6 +39,36 @@ def _parse_json_output(text: str) -> dict[str, Any]:
     return json.loads(cleaned)
 
 
+def estimate_objective_band(correct_count: int, total: int) -> float:
+    """Realistic IELTS Listening/Reading band conversion (1.0 - 9.0, no artificial 4.0 floor)."""
+    if total <= 0 or correct_count <= 0:
+        return 1.0
+    ratio = max(0.0, min(1.0, correct_count / float(total)))
+    # Anchors aligned closely with IELTS 40-question raw-to-band conversion
+    anchors = [
+        (0.00, 1.0),
+        (0.10, 2.5),
+        (0.20, 3.5),
+        (0.30, 4.0),
+        (0.40, 4.5),
+        (0.50, 5.5),
+        (0.60, 6.0),
+        (0.70, 6.5),
+        (0.76, 7.0),
+        (0.83, 7.5),
+        (0.90, 8.0),
+        (0.95, 8.5),
+        (1.00, 9.0),
+    ]
+    for i in range(len(anchors) - 1):
+        r0, b0 = anchors[i]
+        r1, b1 = anchors[i + 1]
+        if r0 <= ratio <= r1:
+            t = (ratio - r0) / max(1e-9, r1 - r0)
+            return round_ielts_band(b0 + t * (b1 - b0))
+    return 9.0
+
+
 class IeltsGeminiEngine:
     """Central Gemini API service for the personal IELTS Tutor web app."""
 
@@ -723,15 +753,21 @@ class IeltsGeminiEngine:
                 "explanation_vi": q.get("paraphrase_note_vi", ""),
             })
 
-        ratio = correct_count / max(1, len(questions))
-        band = round_ielts_band(4.0 + ratio * 4.5)
+        total_q = max(1, len(questions))
+        band = estimate_objective_band(correct_count, total_q)
+        short_note = (
+            " (Điểm ước lượng từ bài luyện ngắn; hãy thử đề Level 3 đủ 10 câu/Part trong Kho đề để đo sức bền sát thi thật!)"
+            if len(questions) < 8
+            else ""
+        )
         return {
             "correct_count": correct_count,
             "total": len(questions),
             "band_score": band,
+            "is_short_practice": len(questions) < 8,
             "details": details,
             "summary_vi": (
-                f"Bạn làm đúng {correct_count}/{len(questions)} câu (~Band {band:.1f}). "
+                f"Bạn làm đúng {correct_count}/{len(questions)} câu (~Band {band:.1f}).{short_note} "
                 "Hãy bật Transcript bên dưới và xem các bẫy nhiễu (distractors) để cải thiện độ chính xác khi nghe nhé!"
             ),
             "key_vocab": exercise.get("key_vocab", []),
@@ -842,15 +878,21 @@ class IeltsGeminiEngine:
                 "explanation_vi": q.get("explanation_vi", ""),
             })
 
-        ratio = correct_count / max(1, len(questions))
-        band = round_ielts_band(4.0 + ratio * 4.5)
+        total_q = max(1, len(questions))
+        band = estimate_objective_band(correct_count, total_q)
+        short_note = (
+            " (Điểm ước lượng từ bài luyện ngắn; hãy thử đề Level 2–3 dài 450–720 từ trong Kho đề để luyện Skimming/Scanning sát thi thật!)"
+            if len(questions) < 8
+            else ""
+        )
         return {
             "correct_count": correct_count,
             "total": len(questions),
             "band_score": band,
+            "is_short_practice": len(questions) < 8,
             "details": details,
             "summary_vi": (
-                f"Bạn đạt {correct_count}/{len(questions)} câu (~Band {band:.1f}). "
+                f"Bạn đạt {correct_count}/{len(questions)} câu (~Band {band:.1f}).{short_note} "
                 "Hãy xem kỹ câu trích dẫn chứng (Evidence) và cách đề paraphrase từ khóa ở từng câu nhé!"
             ),
             "key_vocab": exercise.get("key_vocab", []),
@@ -970,6 +1012,18 @@ class IeltsGeminiEngine:
             ],
         }
 
+        if target_band <= 6.0:
+            rewrite_level = "Band 6.0–6.5"
+            rewrite_guidance = (
+                "Write an upgraded_essay calibrated to Band 6.0-6.5 (clear structure, accurate grammar, natural B1-B2 vocabulary that a 4.5-5.5 learner can realistically learn and imitate — avoid overly obscure C2 jargon)."
+            )
+        else:
+            top_b = min(8.5, round_ielts_band(target_band + 1.0))
+            rewrite_level = f"Band {top_b:.1f}+"
+            rewrite_guidance = (
+                f"Write an upgraded_essay (Band {top_b:.1f}+ model rewrite keeping the learner's main ideas where possible)."
+            )
+
         text_prompt = (
             f"Grade this IELTS Writing {task_type} submission strictly according to the official IELTS public band descriptors.\n"
             f"Learner target band: {target_band}. Word count: {word_count}.\n"
@@ -979,8 +1033,8 @@ class IeltsGeminiEngine:
             "- Score each of the 4 criteria in 0.5 increments (be honest, do not inflate!).\n"
             "- Write all comments, strengths_vi, improvements_vi, and correction explanations in clear, practical Vietnamese.\n"
             "- Provide 4-8 concrete sentence-level corrections (original -> corrected -> explanation_vi).\n"
-            "- Write an upgraded_essay (Band 8.0+ model rewrite keeping the learner's main ideas where possible).\n"
-            "- Provide 5 high-value vocab_suggestions from the topic/rewrite."
+            f"- {rewrite_guidance}\n"
+            "- Provide 5 high-value vocab_suggestions from the topic/rewrite suitable for the learner's target band."
         )
 
         if chart_bytes and chart_mime:
@@ -1008,6 +1062,7 @@ class IeltsGeminiEngine:
             (c["task_response"] + c["coherence_cohesion"] + c["lexical_resource"] + c["grammatical_range"]) / 4.0
         )
         result["word_count"] = word_count
+        result["upgraded_target_label"] = rewrite_level
         return result
 
     # ------------------------------------------------------------------ 5. Speaking Lab
@@ -1152,6 +1207,18 @@ class IeltsGeminiEngine:
             ],
         }
 
+        if target_band <= 6.0:
+            sp_rewrite_label = "Band 6.0–6.5"
+            sp_rewrite_instruction = (
+                "Write a natural, achievable Band 6.0-6.5 spoken upgraded_answer (clear everyday connectors, natural conversational phrasing a Band 5.0-5.5 learner can easily shadow without rare idioms)."
+            )
+        else:
+            top_sp = min(8.5, round_ielts_band(target_band + 1.0))
+            sp_rewrite_label = f"Band {top_sp:.1f}+"
+            sp_rewrite_instruction = (
+                f"Write a natural spoken Band {top_sp:.1f} upgraded_answer (conversational, idiomatic, NOT robotic essay English)."
+            )
+
         prompt = (
             f"Evaluate this IELTS Speaking {part} response strictly by IELTS Speaking band descriptors.\n"
             f"Learner target band: {target_band}.\n"
@@ -1159,9 +1226,10 @@ class IeltsGeminiEngine:
             f"CANDIDATE TRANSCRIPT:\n{transcript}\n\n"
             "Instructions:\n"
             "- Score all 4 criteria in 0.5 steps realistically.\n"
+            "- IMPORTANT HONESTY NOTE on pronunciation_naturalness: You only see the transcribed text (not raw audio). Explicitly mention in criteria_comments_vi.pronunciation_naturalness that this is an estimate from transcript phrasing/word choice, and list 2-3 tricky words from their answer (ending sounds/stress) they should check when replaying their recording.\n"
             "- Explain strengths and exact fixes in Vietnamese.\n"
             "- Provide concrete corrections (original -> natural/accurate version -> explanation_vi).\n"
-            "- Write a natural spoken Band 8.0 upgraded_answer (conversational, idiomatic, NOT robotic essay English).\n"
+            f"- {sp_rewrite_instruction}\n"
             "- Suggest 4-5 high-value spoken vocab_suggestions."
         )
 
@@ -1184,13 +1252,18 @@ class IeltsGeminiEngine:
             / 4.0
         )
         result["transcript"] = transcript
+        result["upgraded_target_label"] = sp_rewrite_label
+        result["pronunciation_note_vi"] = (
+            "Lưu ý minh bạch: AI chấm dựa trên bản chép chữ (transcript) từ giọng nói của bạn chứ không đo sóng âm trực tiếp. "
+            "Hãy bấm nghe lại bản ghi âm của chính mình và so với giọng mẫu Shadowing bên dưới để kiểm tra âm cuối & trọng âm!"
+        )
 
         # Synthesize model answer audio so user can shadow-practice!
         try:
             result["upgraded_audio_url"] = self.synthesize_single_speaker(
                 result["upgraded_answer"],
                 voice="Aoede",
-                style="natural confident Band 8.5 IELTS candidate speaking smoothly",
+                style="natural clear IELTS candidate speaking smoothly at moderate pace",
             )
         except Exception:
             result["upgraded_audio_url"] = None
@@ -1271,4 +1344,46 @@ class IeltsGeminiEngine:
             prompt,
             schema,
             system_instruction="You are a patient, practical Vietnamese IELTS foundation teacher.",
+        )
+
+    def check_production_drill(
+        self,
+        task_prompt_vi: str,
+        source_en: str,
+        user_answer: str,
+        sample_en: str = "",
+        focus_vi: str = "",
+    ) -> dict[str, Any]:
+        """Grade a short active Grammar rewrite/fix/combine or Micro-skills writing/speaking drill."""
+        schema = {
+            "type": "object",
+            "properties": {
+                "score_10": {"type": "number"},
+                "is_good": {"type": "boolean"},
+                "corrected": {"type": "string"},
+                "natural_55": {"type": "string"},
+                "feedback_vi": {"type": "string"},
+                "grammar_tip_vi": {"type": "string"},
+            },
+            "required": ["score_10", "is_good", "corrected", "natural_55", "feedback_vi", "grammar_tip_vi"],
+        }
+        prompt = (
+            "You are a friendly Vietnamese IELTS 5.0-6.0 tutor grading an active sentence/paragraph practice drill.\n"
+            f"Task instruction (Vietnamese): {task_prompt_vi}\n"
+            f"Source material / original sentence: {source_en or '(None)'}\n"
+            f"Lesson focus: {focus_vi or 'IELTS 5.0-5.5 accuracy'}\n"
+            f"Reference sample: {sample_en}\n"
+            f"Learner's answer:\n{user_answer}\n\n"
+            "Rules:\n"
+            "- Be practical and encouraging for Band 5.0-6.0 learners.\n"
+            "- score_10: 0 to 10 (7.0+ means the learner fulfilled the task accurately).\n"
+            "- is_good: true if score_10 >= 7.0.\n"
+            "- corrected: fix the learner's own answer with minimal changes.\n"
+            "- natural_55: one clean Band 5.5-6.5 model version.\n"
+            "- feedback_vi & grammar_tip_vi: concise Vietnamese explaining what worked and the 1-2 most important fixes."
+        )
+        return self._create_json(
+            prompt,
+            schema,
+            system_instruction="You are a patient, practical Vietnamese IELTS foundation & micro-skills teacher.",
         )

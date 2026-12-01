@@ -484,12 +484,31 @@ _LISTENINGS: list[dict[str, Any]] = [
 
 
 def build_listening_items() -> list[dict[str, Any]]:
-    return [
-        {
-            "seed_key": f"l-{idx:02d}",
-            "skill": "listening",
-            "subtype": entry["subtype"],
-            "payload": entry["payload"],
-        }
-        for idx, entry in enumerate(_LISTENINGS, start=1)
-    ]
+    from app.bank_data.listening_endurance_bank import EXTENDED_LISTENINGS
+
+    items: list[dict[str, Any]] = []
+    for idx, entry in enumerate(_LISTENINGS, start=1):
+        payload = dict(entry["payload"])
+        q_count = len(payload.get("questions") or [])
+        payload.setdefault("level", "Level 1")
+        payload.setdefault("level_label", f"Level 1 · Nền tảng ({q_count} câu · {entry['subtype']})")
+        items.append(
+            {
+                "seed_key": f"l-{idx:02d}",
+                "skill": "listening",
+                "subtype": entry["subtype"],
+                "payload": payload,
+            }
+        )
+
+    for entry in EXTENDED_LISTENINGS:
+        payload = dict(entry["payload"])
+        items.append(
+            {
+                "seed_key": entry["seed_key"],
+                "skill": "listening",
+                "subtype": entry["subtype"],
+                "payload": payload,
+            }
+        )
+    return items

@@ -6,13 +6,17 @@ const state = {
   authTab: "login",
   dashboard: null,
   curriculum: null,
-  roadmapTrack: "grammar", // grammar | vocab | drills
+  roadmapTrack: "grammar", // grammar | vocab | pronunciation | microskills | drills
   activeGrammarId: "gr-01",
-  grammarMode: "theory", // theory | quiz
+  grammarMode: "theory", // theory | quiz | production
   grammarTier: "all", // all | easy | medium | hard
   grammarQuizScore: {}, // { lessonId: { qIdx: bool } }
   activeVocabTopicId: "vt-education",
-  vocabMode: "cards", // cards | quiz | dictation
+  vocabMode: "cards", // cards | match | quiz | dictation
+  paraphraseMatch: null,
+  activePronId: "pr-01",
+  pronView: "lesson", // lesson | part1_drills
+  activeMicroId: "ms-01",
   drillsSub: "error_fix", // error_fix | collocations | translate | dictation
   // Active-Recall Flashcard Player state (shared by Topic Vocab & SRS Review)
   fc: {
@@ -31,12 +35,14 @@ const state = {
   bankItems: [],
   bankStats: null,
   bankFilter: "all",
+  bankLevelFilter: "all",
   activeListening: null,
   activeReading: null,
   // AI Tools
   activeTool: "writing2",
   writingData: { taskType: "Task 2", title: "", prompt: "", tips: [], vocab: [], bankSource: "" },
   speakingData: null,
+  lastUserAudioUrl: null,
   placementData: null,
   placementStep: 1,
   placementAnswers: { listening: {}, reading: {}, writing: "", speaking: "" },
@@ -220,8 +226,10 @@ async function loadHome() {
     };
 
     document.getElementById("nav-target-pill").textContent = `Mục tiêu ${Number(p.target_band || 5.5).toFixed(1)}`;
-    document.getElementById("nav-bank-count").textContent = data.bank_stats?.total || 188;
-    document.getElementById("nav-review-count").textContent = Math.max(0, (data.stats?.vocab_total || 0) - (data.stats?.vocab_mastered || 0));
+    const bankTotal = data.bank_stats?.total || 196;
+    document.getElementById("nav-bank-count").textContent = bankTotal;
+    const dueCount = data.stats?.vocab_due ?? Math.max(0, (data.stats?.vocab_total || 0) - (data.stats?.vocab_mastered || 0));
+    document.getElementById("nav-review-count").textContent = dueCount;
 
     // Navbar account button vs login button
     const authBtn = document.getElementById("open-auth-btn");
@@ -262,9 +270,21 @@ async function loadHome() {
 
     // KPIs
     const c = data.counts || {};
-    document.getElementById("kpi-grammar").textContent = `${c.grammar_lessons || 8} bài`;
-    document.getElementById("kpi-vocab").textContent = `${c.vocab_cards || 80} thẻ`;
-    document.getElementById("kpi-bank").textContent = `${c.bank_total || 188} đề`;
+    const grTotal = c.grammar_lessons || 16;
+    const grQ = c.grammar_questions || 144;
+    const grProd = c.grammar_production || 64;
+    const vcTotal = c.vocab_cards || 280;
+    const vcTopics = c.vocab_topics || 14;
+    const bkTotal = c.bank_total || bankTotal;
+    document.getElementById("kpi-grammar").textContent = `${grTotal} bài`;
+    document.getElementById("kpi-vocab").textContent = `${vcTotal} thẻ`;
+    document.getElementById("kpi-bank").textContent = `${bkTotal} đề`;
+    const heroInline = document.getElementById("hero-bank-inline");
+    if (heroInline) heroInline.textContent = bkTotal;
+    const bankCardCnt = document.getElementById("home-bank-card-count");
+    if (bankCardCnt) bankCardCnt.textContent = bkTotal;
+    const bankHeading = document.getElementById("bank-total-heading");
+    if (bankHeading) bankHeading.textContent = bkTotal;
 
     // Growth card
     document.getElementById("growth-stage-title").textContent = `${g.current.code} ${g.current.name}`;
@@ -287,8 +307,8 @@ async function loadHome() {
     const stars = data.lesson_stars || {};
     const grammarDone = Object.keys(stars).filter((k) => k.startsWith("gr-") && stars[k] > 0).length;
     const cardsRemembered = Object.values(data.card_memory || {}).filter((v) => v === "remembered").length;
-    document.getElementById("home-grammar-stat").textContent = `${grammarDone}/8 bài đã đạt sao · 72 câu 3 mức`;
-    document.getElementById("home-vocab-stat").textContent = `${cardsRemembered}/80 thẻ đã nhớ · 8 chủ đề`;
+    document.getElementById("home-grammar-stat").textContent = `${grammarDone}/${grTotal} bài đạt sao · ${grQ} quiz + ${grProd} bài viết câu`;
+    document.getElementById("home-vocab-stat").textContent = `${cardsRemembered}/${vcTotal} thẻ đã nhớ · ${vcTopics} chủ đề`;
 
     // Skill bands
     document.getElementById("home-band-writing").textContent = `Writing: ${p.writing_band ? Number(p.writing_band).toFixed(1) : "—"}`;
@@ -414,6 +434,8 @@ function renderRoadmap() {
 
   if (state.roadmapTrack === "grammar") renderGrammarTrack();
   else if (state.roadmapTrack === "vocab") renderVocabTopicTrack();
+  else if (state.roadmapTrack === "pronunciation") renderPronunciationTrack();
+  else if (state.roadmapTrack === "microskills") renderMicroskillsTrack();
   else renderDrillsTrack();
 }
 
@@ -434,10 +456,18 @@ function renderGrammarTrack() {
   if (!active) return;
   state.activeGrammarId = active.id;
 
+  let lastStage = "";
   const sidebarHtml = lessons.map((ls) => {
     const st = stars[ls.id] || 0;
     const isAct = ls.id === active.id;
+    let stageHeader = "";
+    const stageName = ls.stage || "Chặng nền tảng";
+    if (stageName !== lastStage) {
+      lastStage = stageName;
+      stageHeader = `<div class="stage-divider">${esc(stageName)}</div>`;
+    }
     return `
+      ${stageHeader}
       <button class="track-item ${isAct ? "active" : ""}" onclick="selectGrammarLesson('${esc(ls.id)}')">
         <span class="num-badge ${st >= 3 ? "mint" : (st > 0 ? "amber" : "coral")}">${esc(ls.code)}</span>
         <div class="track-item-meta">
@@ -449,20 +479,24 @@ function renderGrammarTrack() {
   }).join("");
 
   const curStars = stars[active.id] || 0;
-  const bodyHtml = state.grammarMode === "theory" ? buildGrammarTheoryHtml(active) : buildGrammarQuizHtml(active);
+  const prodCount = (active.production || []).length;
+  let bodyHtml = "";
+  if (state.grammarMode === "theory") bodyHtml = buildGrammarTheoryHtml(active);
+  else if (state.grammarMode === "quiz") bodyHtml = buildGrammarQuizHtml(active);
+  else bodyHtml = buildGrammarProductionHtml(active);
 
   document.getElementById("roadmap-content").innerHTML = `
     <div class="roadmap-layout">
       <aside class="track-sidebar">
-        <div class="eyebrow mint" style="padding:4px 8px;">NGỮ PHÁP 5.0–5.5 (8 CHẶNG)</div>
+        <div class="eyebrow mint" style="padding:4px 8px;">NGỮ PHÁP ỨNG DỤNG (${lessons.length} BÀI · 3 CHẶNG)</div>
         ${sidebarHtml}
       </aside>
       <div style="display:flex;flex-direction:column;gap:18px;">
         <div class="card">
           <div class="card-head" style="margin-bottom:10px;">
             <div>
-              <div class="eyebrow mint">CHẶNG ${esc(active.code)} · ${esc(active.level)}</div>
-              <h2>${esc(active.title)}</h2>
+              <div class="eyebrow mint">${esc(active.stage || `BÀI ${active.code}`)} · ${esc(active.level)}</div>
+              <h2>${esc(active.code)}. ${esc(active.title)}</h2>
               <p class="muted">${esc(active.goal_vi)}</p>
             </div>
             <div style="text-align:right;">
@@ -472,7 +506,8 @@ function renderGrammarTrack() {
           </div>
           <div class="pill-tabs">
             <button class="pill-tab ${state.grammarMode === "theory" ? "active" : ""}" onclick="setGrammarMode('theory')">📖 Lý thuyết (Bento)</button>
-            <button class="pill-tab ${state.grammarMode === "quiz" ? "active" : ""}" onclick="setGrammarMode('quiz')">📝 Bài tập 3 mức (${(active.quiz || []).length} câu)</button>
+            <button class="pill-tab ${state.grammarMode === "quiz" ? "active" : ""}" onclick="setGrammarMode('quiz')">📝 Trắc nghiệm 3 mức (${(active.quiz || []).length} câu)</button>
+            <button class="pill-tab ${state.grammarMode === "production" ? "active" : ""}" onclick="setGrammarMode('production')">✍️ Luyện viết &amp; Biến đổi câu (${prodCount} bài)</button>
           </div>
         </div>
         ${bodyHtml}
@@ -571,20 +606,127 @@ function buildGrammarTheoryHtml(ls) {
         `).join("")}
       </div>
       <div class="card">
-        <div class="eyebrow mint">CHECKLIST TỰ KIỂM TRA</div>
+        <div class="eyebrow mint">CHECKLIST TỰ KIỂM TRA (TỰ ĐỘNG LƯU)</div>
         <p class="muted">Tích vào từng dòng sau khi bạn đã nắm chắc:</p>
-        ${(ls.checklist_vi || []).map((c) => `
-          <label class="roadmap-task" style="margin:10px 0;">
-            <input type="checkbox" />
-            <span>${esc(c)}</span>
-          </label>
-        `).join("")}
-        <div class="mt-md">
-          <button class="btn btn-mint" onclick="setGrammarMode('quiz')">Làm Bài tập 3 mức (${(ls.quiz || []).length} câu) →</button>
+        ${(ls.checklist_vi || []).map((c, cIdx) => {
+          const checkedList = (state.curriculum?.grammar_checklists || {})[ls.id] || [];
+          const isCk = checkedList.includes(cIdx);
+          return `
+            <label class="roadmap-task ${isCk ? "done" : ""}" style="margin:10px 0;">
+              <input type="checkbox" ${isCk ? "checked" : ""} onchange="onToggleGrammarChecklist('${esc(ls.id)}', ${cIdx}, this.checked)" />
+              <span>${esc(c)}</span>
+            </label>
+          `;
+        }).join("")}
+        <div class="btn-group mt-md">
+          <button class="btn btn-mint" onclick="setGrammarMode('quiz')">Trắc nghiệm (${(ls.quiz || []).length} câu) →</button>
+          <button class="btn btn-teal" onclick="setGrammarMode('production')">✍️ Luyện viết câu (${(ls.production || []).length} bài)</button>
         </div>
       </div>
     </div>
   `;
+}
+
+async function onToggleGrammarChecklist(lessonId, idx, checked) {
+  try {
+    const res = await api("/api/curriculum/checklist", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ lesson_id: lessonId, index: idx, checked }),
+    });
+    if (state.curriculum) state.curriculum.grammar_checklists = res.grammar_checklists;
+    renderGrammarTrack();
+  } catch (err) {
+    showToast(err.message);
+  }
+}
+
+function buildGrammarProductionHtml(ls) {
+  const drills = ls.production || [];
+  const doneSet = new Set(state.curriculum?.done_ids || []);
+  const typeLabel = { fix: "🔧 Sửa lỗi câu", combine: "🔗 Ghép câu", rewrite: "🔄 Viết lại đồng nghĩa", translate: "🇻🇳→🇬🇧 Dịch ứng dụng" };
+  if (!drills.length) {
+    return `<div class="card"><p class="muted">Bài này chưa có bài luyện viết câu.</p></div>`;
+  }
+  return `
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h3>✍️ Luyện viết &amp; Biến đổi câu (Active Output)</h3>
+          <p class="muted">Tự gõ câu hoàn chỉnh thay vì chỉ khoanh trắc nghiệm — bạn có thể tự kiểm tra nhanh miễn phí hoặc nhờ Gia sư AI sửa lỗi chi tiết.</p>
+        </div>
+      </div>
+      ${drills.map((dr, idx) => {
+        const pid = `gp_${ls.id}_${idx}`;
+        return `
+          <div class="question-card ${doneSet.has(pid) ? "ok" : ""}">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+              <span class="status-pill ${dr.type === "fix" ? "coral" : (dr.type === "translate" ? "amber" : "mint")}">${typeLabel[dr.type] || "✍️ Luyện viết"} · Bài ${idx + 1}</span>
+              ${doneSet.has(pid) ? `<span class="status-pill mint">✓ Đã đạt</span>` : ""}
+            </div>
+            <div class="q-title">${esc(dr.prompt_vi)}</div>
+            ${dr.source_en ? `<div class="card-amber mt-xs" style="padding:10px 14px;font-weight:700;color:var(--text);">"${esc(dr.source_en)}"</div>` : ""}
+            <div class="muted mt-xs">💡 Gợi ý: ${esc(dr.hint_vi || "")}</div>
+            <textarea id="gpi_${esc(pid)}" rows="2" class="mt-sm" placeholder="Viết câu tiếng Anh hoàn chỉnh của bạn vào đây..."></textarea>
+            <div class="btn-group mt-sm">
+              <button class="btn btn-teal btn-sm" onclick="checkLocalProduction('gpi_${esc(pid)}', 'gpf_${esc(pid)}', ${JSON.stringify(dr.sample_en).replaceAll('"', "&quot;")}, ${JSON.stringify(dr.keywords || []).replaceAll('"', "&quot;")}, '${esc(pid)}')">✓ Kiểm tra nhanh &amp; Xem mẫu</button>
+              <button class="btn btn-mint btn-sm" onclick="checkProductionWithAI('${esc(pid)}', 'gpi_${esc(pid)}', 'gpf_${esc(pid)}', ${JSON.stringify(dr.prompt_vi).replaceAll('"', "&quot;")}, ${JSON.stringify(dr.source_en || "").replaceAll('"', "&quot;")}, ${JSON.stringify(dr.sample_en).replaceAll('"', "&quot;")}, ${JSON.stringify(ls.title).replaceAll('"', "&quot;")})">🤖 Gia sư AI chấm câu này</button>
+              <button class="btn btn-ghost btn-sm" onclick="sendSentenceToReview(${JSON.stringify(dr.sample_en).replaceAll('"', "&quot;")}, ${JSON.stringify(dr.prompt_vi).replaceAll('"', "&quot;")}, ${JSON.stringify(ls.short_title || "Ngữ pháp").replaceAll('"', "&quot;")})">+ Ôn tập</button>
+            </div>
+            <div id="gpf_${esc(pid)}"></div>
+          </div>
+        `;
+      }).join("")}
+    </div>
+  `;
+}
+
+function checkLocalProduction(inputId, fbId, sampleEn, keywords, markId) {
+  const val = (document.getElementById(inputId)?.value || "").trim();
+  if (!val) { showToast("Hãy tự viết thử câu tiếng Anh trước khi đối chiếu mẫu nhé!"); return; }
+  const low = val.toLowerCase();
+  const kws = Array.isArray(keywords) ? keywords : [];
+  const hit = kws.filter((k) => low.includes(String(k).toLowerCase()));
+  const enough = kws.length === 0 ? val.split(/\s+/).length >= 5 : hit.length >= Math.max(1, Math.ceil(kws.length * 0.5));
+  document.getElementById(fbId).innerHTML = `
+    <div class="drill-feedback ${enough ? "ok" : "wrong"}">
+      <strong>${enough ? "✅ Rất tốt! Bạn đã dùng đúng cấu trúc trọng tâm." : "🔎 Hãy đối chiếu lại các từ khóa trọng tâm bên dưới nhé!"}</strong>
+      ${kws.length ? `<div class="muted mt-xs">Từ khóa mục tiêu khớp: <strong>${hit.length}/${kws.length}</strong> (${kws.map((k) => `<code>${esc(k)}</code>`).join(", ")})</div>` : ""}
+      <div class="mt-xs">🌟 <strong>Câu mẫu tham khảo:</strong> ${esc(sampleEn)} <button class="btn btn-sm btn-ghost" style="margin-left:6px;" onclick="speakWithBrowser(${JSON.stringify(sampleEn).replaceAll('"', "&quot;")}, 0.92)">🔊</button></div>
+    </div>
+  `;
+  if (enough && markId) markFoundationItem(markId);
+}
+
+async function checkProductionWithAI(itemId, inputId, fbId, promptVi, sourceEn, sampleEn, focusVi) {
+  const val = (document.getElementById(inputId)?.value || "").trim();
+  if (!val) { showToast("Hãy nhập câu tiếng Anh của bạn trước nhé!"); return; }
+  try {
+    showLoading("🤖 Gia sư AI đang chấm & sửa chi tiết...");
+    const res = await api("/api/grammar/check-production", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ item_id: itemId, prompt_vi: promptVi, source_en: sourceEn, user_answer: val, sample_en: sampleEn, focus_vi: focusVi }),
+    });
+    hideLoading();
+    if (res.done_ids && state.curriculum) state.curriculum.done_ids = res.done_ids;
+    if (res.growth && state.curriculum) {
+      state.curriculum.growth = res.growth;
+      const xpPill = document.getElementById("roadmap-xp-pill");
+      if (xpPill) xpPill.textContent = `${res.growth.xp} XP · ${res.growth.current.name}`;
+    }
+    document.getElementById(fbId).innerHTML = `
+      <div class="drill-feedback ${res.is_good ? "ok" : "wrong"}">
+        <strong>Điểm AI: ${Number(res.score_10).toFixed(1)}/10</strong> — ${esc(res.feedback_vi)}<br/>
+        ✏️ <strong>Sửa từ câu bạn:</strong> ${esc(res.corrected)}<br/>
+        🌟 <strong>Diễn đạt tự nhiên (5.5–6.5):</strong> ${esc(res.natural_55)}<br/>
+        📌 <em>Mẹo: ${esc(res.grammar_tip_vi)}</em>
+      </div>
+    `;
+  } catch (err) {
+    hideLoading();
+    showToast(err.message);
+  }
 }
 
 function buildGrammarQuizHtml(ls) {
@@ -664,7 +806,7 @@ async function refreshReviewBadge() {
   try {
     const v = await api("/api/vocab");
     const items = v.items || [];
-    const due = items.filter((i) => !i.mastered).length;
+    const due = items.filter((i) => i.is_due ?? !i.mastered).length;
     const badge = document.getElementById("nav-review-count");
     if (badge) badge.textContent = due;
   } catch (_) {}
@@ -725,16 +867,20 @@ function renderVocabTopicTrack() {
   let mainBody = "";
   if (state.vocabMode === "cards") {
     mainBody = renderFlashcardPlayerHtml();
+  } else if (state.vocabMode === "match") {
+    mainBody = renderParaphraseMatchHtml(active);
   } else if (state.vocabMode === "quiz") {
     mainBody = renderTopicQuickQuizHtml(active);
   } else {
     mainBody = renderTopicDictationHtml(active);
   }
 
+  const totalCardsAll = topics.reduce((acc, tp) => acc + (tp.cards || []).length, 0);
+
   document.getElementById("roadmap-content").innerHTML = `
     <div class="roadmap-layout">
       <aside class="track-sidebar">
-        <div class="eyebrow coral" style="padding:4px 8px;">8 CHỦ ĐỀ IELTS 5.0–6.0 (80 THẺ)</div>
+        <div class="eyebrow coral" style="padding:4px 8px;">${topics.length} CHỦ ĐỀ IELTS (${totalCardsAll} THẺ)</div>
         ${sidebarHtml}
       </aside>
       <div style="display:flex;flex-direction:column;gap:18px;">
@@ -750,9 +896,10 @@ function renderVocabTopicTrack() {
           <div class="bar-track" style="margin-bottom:14px;"><div class="bar-fill" style="width:${pct}%"></div></div>
           <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
             <div class="pill-tabs">
-              <button class="pill-tab ${state.vocabMode === "cards" ? "active" : ""}" onclick="setVocabMode('cards')">1. Học thẻ Active Recall (10)</button>
-              <button class="pill-tab ${state.vocabMode === "quiz" ? "active" : ""}" onclick="setVocabMode('quiz')">2. Kiểm tra nhanh chủ đề</button>
-              <button class="pill-tab ${state.vocabMode === "dictation" ? "active" : ""}" onclick="setVocabMode('dictation')">3. Nghe viết (Tuỳ chọn)</button>
+              <button class="pill-tab ${state.vocabMode === "cards" ? "active" : ""}" onclick="setVocabMode('cards')">1. Thẻ Active Recall (${active.cards.length})</button>
+              <button class="pill-tab ${state.vocabMode === "match" ? "active" : ""}" onclick="setVocabMode('match')">2. Ghép Paraphrase 🔄</button>
+              <button class="pill-tab ${state.vocabMode === "quiz" ? "active" : ""}" onclick="setVocabMode('quiz')">3. Trắc nghiệm đục lỗ</button>
+              <button class="pill-tab ${state.vocabMode === "dictation" ? "active" : ""}" onclick="setVocabMode('dictation')">4. Nghe viết</button>
             </div>
           </div>
         </div>
@@ -766,12 +913,102 @@ function selectVocabTopic(topicId) {
   state.activeVocabTopicId = topicId;
   state.vocabMode = "cards";
   state.fc.topicId = null;
+  state.paraphraseMatch = null;
   renderVocabTopicTrack();
 }
 
 function setVocabMode(mode) {
   state.vocabMode = mode;
+  if (mode === "match") state.paraphraseMatch = null;
   renderVocabTopicTrack();
+}
+
+// ---- Paraphrase Matching Game ----
+
+function _initParaphraseRound(topic) {
+  const withPara = (topic.cards || []).filter((c) => Array.isArray(c.paraphrase) && c.paraphrase.length > 0);
+  const picked = [...withPara].sort(() => 0.5 - Math.random()).slice(0, 6);
+  const pairs = picked.map((c) => ({ id: c.id, left: c.term, right: c.paraphrase[0], meaning: c.meaning_vi }));
+  const leftList = [...pairs].sort(() => 0.5 - Math.random());
+  const rightList = [...pairs].sort(() => 0.5 - Math.random());
+  state.paraphraseMatch = { topicId: topic.id, leftList, rightList, selectedLeft: null, matchedIds: [], wrongPair: null };
+}
+
+function renderParaphraseMatchHtml(topic) {
+  if (!state.paraphraseMatch || state.paraphraseMatch.topicId !== topic.id) {
+    _initParaphraseRound(topic);
+  }
+  const pm = state.paraphraseMatch;
+  const doneCount = pm.matchedIds.length;
+  const total = pm.leftList.length;
+  return `
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h3>🔄 Ghép cặp Paraphrase — ${esc(topic.title)}</h3>
+          <p class="muted">Chọn 1 từ bên trái rồi chọn cụm đồng nghĩa (Paraphrase) hay gặp trong đề IELTS Reading/Listening ở bên phải.</p>
+        </div>
+        <div class="btn-group">
+          <span class="status-pill mint">Đã ghép: ${doneCount}/${total}</span>
+          <button class="btn btn-sm btn-teal" onclick="restartParaphraseMatch()">🎲 Đổi bộ mới</button>
+        </div>
+      </div>
+      ${doneCount === total && total > 0 ? `<div class="drill-feedback ok" style="margin-bottom:12px;">🎉 Xuất sắc! Bạn đã ghép đúng toàn bộ ${total}/${total} cặp Paraphrase của vòng này. Bấm <strong>Đổi bộ mới</strong> để luyện tiếp!</div>` : ""}
+      <div class="match-grid">
+        <div class="match-col">
+          <div class="eyebrow mint">TỪ / CỤM TỪ CHỦ ĐỀ</div>
+          ${pm.leftList.map((it) => {
+            const matched = pm.matchedIds.includes(it.id);
+            const selected = pm.selectedLeft === it.id;
+            const wrong = pm.wrongPair?.left === it.id;
+            return `<button class="match-btn ${matched ? "matched" : (wrong ? "wrong-flash" : (selected ? "selected" : ""))}" ${matched ? "disabled" : ""} onclick="pickParaLeft('${esc(it.id)}')">${matched ? "✓ " : ""}${esc(it.left)}</button>`;
+          }).join("")}
+        </div>
+        <div class="match-col">
+          <div class="eyebrow coral">PARAPHRASE / TỪ ĐỒNG NGHĨA TRONG ĐỀ</div>
+          ${pm.rightList.map((it) => {
+            const matched = pm.matchedIds.includes(it.id);
+            const wrong = pm.wrongPair?.right === it.id;
+            return `<button class="match-btn ${matched ? "matched" : (wrong ? "wrong-flash" : "")}" ${matched ? "disabled" : ""} onclick="pickParaRight('${esc(it.id)}')">${matched ? "✓ " : ""}${esc(it.right)} ${matched ? `<span style="font-weight:400;font-size:12px;">(${esc(it.meaning)})</span>` : ""}</button>`;
+          }).join("")}
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function restartParaphraseMatch() {
+  state.paraphraseMatch = null;
+  renderVocabTopicTrack();
+}
+
+function pickParaLeft(id) {
+  if (!state.paraphraseMatch) return;
+  state.paraphraseMatch.selectedLeft = id;
+  state.paraphraseMatch.wrongPair = null;
+  renderVocabTopicTrack();
+}
+
+function pickParaRight(id) {
+  const pm = state.paraphraseMatch;
+  if (!pm || !pm.selectedLeft) { showToast("Hãy chọn 1 từ ở cột bên trái trước nhé!"); return; }
+  if (pm.selectedLeft === id) {
+    if (!pm.matchedIds.includes(id)) pm.matchedIds.push(id);
+    pm.selectedLeft = null;
+    pm.wrongPair = null;
+    const hit = pm.leftList.find((x) => x.id === id);
+    if (hit) speakWithBrowser(hit.left, 0.92);
+    renderVocabTopicTrack();
+  } else {
+    pm.wrongPair = { left: pm.selectedLeft, right: id };
+    renderVocabTopicTrack();
+    setTimeout(() => {
+      if (state.paraphraseMatch) {
+        state.paraphraseMatch.wrongPair = null;
+        renderVocabTopicTrack();
+      }
+    }, 650);
+  }
 }
 
 // ---- Shared Active-Recall Flashcard Engine ----
@@ -785,6 +1022,10 @@ function initFlashcardDeck(cards, source, topicId = null) {
       pos_vi: c.pos_vi || "COLLOCATION",
       meaning_vi: c.meaning_vi || "",
       usage_vi: c.usage_vi || "",
+      paraphrase: Array.isArray(c.paraphrase) ? c.paraphrase : [],
+      word_family: c.word_family || "",
+      interval_days: c.interval_days || 0,
+      next_review_at: c.next_review_at || "",
       band: c.band || c.band_level || "5.5",
       examples: (c.examples && c.examples.length)
         ? c.examples
@@ -853,6 +1094,8 @@ function renderFlashcardPlayerHtml() {
         <div>
           <h2 style="font-size:26px;color:var(--mint);margin-bottom:4px;">${esc(card.meaning_vi || "(Chưa có nghĩa tiếng Việt)")}</h2>
           ${card.usage_vi ? `<div class="fc-usage-bar mt-xs"><strong>CÁCH DÙNG:</strong> ${esc(card.usage_vi)}</div>` : ""}
+          ${card.paraphrase?.length ? `<div class="paraphrase-row"><span class="muted" style="font-size:12px;font-weight:700;">🔄 PARAPHRASE:</span>${card.paraphrase.map((p) => `<span class="paraphrase-chip">${esc(p)}</span>`).join("")}</div>` : ""}
+          ${card.word_family ? `<div class="word-family-bar"><strong>🧩 Word family:</strong> ${esc(card.word_family)}</div>` : ""}
         </div>
 
         <div>
@@ -1011,12 +1254,18 @@ async function rateFlashcard(status) {
   const card = state.fc.deck[state.fc.index];
   if (!card) return;
   try {
+    let toastMsg = status === "remembered" ? "✓ Đã đánh dấu Đã nhớ (+10 XP)!" : "Đã đưa vào danh sách Cần ôn!";
     if (state.fc.source === "srs") {
-      await api(`/api/vocab/${card.id}`, {
-        method: "PATCH",
+      const srsRes = await api(`/api/vocab/${card.id}/review`, {
+        method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mastered: status === "remembered" }),
+        body: JSON.stringify({ remembered: status === "remembered" }),
       });
+      if (srsRes.item && status === "remembered") {
+        toastMsg = `✓ Đã nhớ (+10 XP)! Hẹn ôn lại sau ${srsRes.item.interval_days} ngày (${srsRes.item.next_review_at}).`;
+      } else {
+        toastMsg = "Đã đặt lịch ôn lại ngay hôm nay (reset chu kỳ SM-2).";
+      }
     } else {
       const res = await api("/api/curriculum/card-memory", {
         method: "POST",
@@ -1027,7 +1276,7 @@ async function rateFlashcard(status) {
       state.curriculum.growth = res.growth;
       if (status === "need_review") await addCurrentCardToSrs();
     }
-    showToast(status === "remembered" ? "✓ Đã đánh dấu Đã nhớ (+10 XP)!" : "Đã đưa vào danh sách Cần ôn!");
+    showToast(toastMsg);
     if (state.fc.index < state.fc.deck.length - 1) {
       moveFc(1);
     } else {
@@ -1102,6 +1351,334 @@ function renderTopicDictationHtml(topic) {
       }).join("")}
     </div>
   `;
+}
+
+// ---- 2B2. Pronunciation & IPA + Part 1 Number/Spelling Drills Track ----
+
+function renderPronunciationTrack() {
+  const cur = state.curriculum;
+  const lessons = cur.pronunciation_lessons || [];
+  const drills = cur.part1_drills || [];
+  const doneSet = new Set(cur.done_ids || []);
+  const active = lessons.find((l) => l.id === state.activePronId) || lessons[0];
+  if (!active) return;
+  state.activePronId = active.id;
+
+  const sidebarHtml = lessons.map((ls) => `
+    <button class="track-item ${state.pronView === "lesson" && ls.id === active.id ? "active" : ""}" onclick="selectPronLesson('${esc(ls.id)}')">
+      <span class="num-badge amber">${esc(ls.code)}</span>
+      <div class="track-item-meta">
+        <div class="track-item-title">${esc(ls.title)}</div>
+        <div class="track-item-sub"><span>${(ls.pairs || []).length} cặp âm · ${(ls.quiz || []).length} quiz</span></div>
+      </div>
+    </button>
+  `).join("");
+
+  const p1Done = drills.filter((d) => doneSet.has(d.id)).length;
+  const part1SidebarBtn = `
+    <div class="stage-divider">LUYỆN NGHE MỎ ĐIỂM PART 1</div>
+    <button class="track-item ${state.pronView === "part1_drills" ? "active" : ""}" onclick="openPart1Drills()">
+      <span class="num-badge coral">20</span>
+      <div class="track-item-meta">
+        <div class="track-item-title">Số, Đánh vần &amp; Bẫy Part 1</div>
+        <div class="track-item-sub"><span>${p1Done}/${drills.length} câu đạt</span></div>
+      </div>
+    </button>
+  `;
+
+  let bodyHtml = "";
+  if (state.pronView === "part1_drills") {
+    bodyHtml = `
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <div class="eyebrow coral">LISTENING PART 1 SCORE MINE · 20 BÀI TẬP THỰC CHIẾN</div>
+            <h2>Luyện nghe Số (-teen/-ty), Số điện thoại, Ngày tháng, Đánh vần &amp; Bẫy tự sửa lời</h2>
+            <p class="muted">Ăn chắc 8–9/10 câu Part 1 là con đường nhanh nhất chạm mốc Band 5.0–5.5 Listening. Nghe kỹ cả câu trước khi chốt vì có bẫy tự sửa lời!</p>
+          </div>
+          <span class="status-pill mint">${p1Done}/${drills.length} hoàn thành</span>
+        </div>
+        ${drills.map((d, idx) => `
+          <div class="question-card ${doneSet.has(d.id) ? "ok" : ""}" id="p1card_${esc(d.id)}">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+              <span class="status-pill ${d.category.includes("Bẫy") ? "coral" : "amber"}">#${idx + 1} · ${esc(d.category)}</span>
+              ${doneSet.has(d.id) ? `<span class="status-pill mint">✓ Đạt chuẩn</span>` : ""}
+            </div>
+            <div class="q-title">${esc(d.prompt_vi)}</div>
+            <div class="btn-group" style="margin:8px 0;">
+              <button class="btn btn-mint btn-sm" onclick="speakWithBrowser(${JSON.stringify(d.speak_text).replaceAll('"', "&quot;")}, 0.82)">🐢 Nghe chậm (0.82x)</button>
+              <button class="btn btn-teal btn-sm" onclick="speakWithBrowser(${JSON.stringify(d.speak_text).replaceAll('"', "&quot;")}, 0.98)">🔊 Nghe chuẩn (1.0x)</button>
+              <button class="btn btn-ghost btn-sm" onclick="stopBrowserSpeech()">⏹ Dừng</button>
+            </div>
+            <div class="fc-typing-row">
+              <input type="text" id="p1in_${esc(d.id)}" placeholder="Gõ đáp án bạn nghe được rồi nhấn Enter..." onkeydown="if(event.key==='Enter'){checkPart1Drill('${esc(d.id)}');}" />
+              <button class="btn btn-mint btn-sm" onclick="checkPart1Drill('${esc(d.id)}')">Kiểm tra</button>
+              <button class="btn btn-ghost btn-sm" onclick="revealPart1Drill('${esc(d.id)}')">👁️ Xem đáp án</button>
+            </div>
+            <div id="p1fb_${esc(d.id)}"></div>
+          </div>
+        `).join("")}
+      </div>
+    `;
+  } else {
+    bodyHtml = `
+      <div class="card">
+        <div class="eyebrow amber">PHÁT ÂM &amp; IPA · BÀI ${esc(active.code)}</div>
+        <h2>${esc(active.title)}</h2>
+        <p class="muted">${esc(active.subtitle)} — ${esc(active.goal_vi)}</p>
+        <div class="honesty-note">🎯 <strong>Tác động điểm thi:</strong> ${esc(active.band_impact)}</div>
+      </div>
+
+      <div class="card">
+        <div class="eyebrow mint">QUY TẮC KHẨU HÌNH &amp; MẸO NHỚ NHANH</div>
+        <div class="bento-2 mt-sm">
+          ${(active.rules || []).map((r) => `
+            <div class="step-card">
+              <div style="font-weight:800;color:#162d4e;margin-bottom:6px;">${esc(r.title)}</div>
+              <div class="muted" style="white-space:pre-line;">${esc(r.detail)}</div>
+            </div>
+          `).join("")}
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="eyebrow coral">CẶP ÂM ĐỐI CHIẾU (BẤM VÀO TỪNG TỪ ĐỂ NGHE &amp; ĐỌC THEO)</div>
+        <div class="pair-grid mt-sm">
+          ${(active.pairs || []).map((p) => `
+            <div class="pair-card">
+              <div class="pair-vs">
+                <div class="pair-side" onclick="speakWithBrowser(${JSON.stringify(p.a).replaceAll('"', "&quot;")}, 0.85)">
+                  <div class="pair-word">🔊 ${esc(p.a)}</div>
+                  <div class="pair-ipa">${esc(p.ipa_a)}</div>
+                  <div class="pair-mean">${esc(p.meaning_a)}</div>
+                </div>
+                <span class="muted" style="font-weight:800;font-size:12px;">VS</span>
+                <div class="pair-side" onclick="speakWithBrowser(${JSON.stringify(p.b).replaceAll('"', "&quot;")}, 0.85)">
+                  <div class="pair-word">🔊 ${esc(p.b)}</div>
+                  <div class="pair-ipa">${esc(p.ipa_b)}</div>
+                  <div class="pair-mean">${esc(p.meaning_b)}</div>
+                </div>
+              </div>
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding-top:4px;border-top:1px dashed var(--border);">
+                <span class="muted" style="font-size:12.5px;">"${esc(p.sentence)}"</span>
+                <button class="btn btn-sm btn-ghost" onclick="speakWithBrowser(${JSON.stringify(p.sentence).replaceAll('"', "&quot;")}, 0.90)">🔊 Câu</button>
+              </div>
+            </div>
+          `).join("")}
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3>🎧 Bài kiểm tra nhanh (${(active.quiz || []).length} câu)</h3>
+          <button class="btn btn-sm btn-coral" onclick="openPart1Drills()">Luyện 20 câu nghe số &amp; đánh vần Part 1 →</button>
+        </div>
+        ${(active.quiz || []).map((q, idx) => `
+          <div class="question-card" id="prq_${esc(active.id)}_${idx}">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap;">
+              <div class="q-title" style="margin:0;">Câu ${idx + 1}: ${esc(q.prompt)}</div>
+              <button class="btn btn-sm btn-teal" onclick="speakWithBrowser(${JSON.stringify(q.speak_text).replaceAll('"', "&quot;")}, 0.88)">🔊 Nghe mẫu</button>
+            </div>
+            <div class="btn-group mt-xs">
+              ${q.options.map((opt) => `<button class="btn btn-sm btn-ghost" onclick="checkPronQuiz('${esc(active.id)}', ${idx}, ${JSON.stringify(opt).replaceAll('"', "&quot;")})">${esc(opt)}</button>`).join("")}
+            </div>
+            <div id="prqf_${esc(active.id)}_${idx}"></div>
+          </div>
+        `).join("")}
+      </div>
+    `;
+  }
+
+  document.getElementById("roadmap-content").innerHTML = `
+    <div class="roadmap-layout">
+      <aside class="track-sidebar">
+        <div class="eyebrow amber" style="padding:4px 8px;">PHÁT ÂM IPA &amp; NGHE NỀN (${lessons.length} BÀI)</div>
+        ${sidebarHtml}
+        ${part1SidebarBtn}
+      </aside>
+      <div style="display:flex;flex-direction:column;gap:18px;">
+        ${bodyHtml}
+      </div>
+    </div>
+  `;
+}
+
+function selectPronLesson(id) {
+  state.activePronId = id;
+  state.pronView = "lesson";
+  renderPronunciationTrack();
+}
+
+function openPart1Drills() {
+  state.pronView = "part1_drills";
+  renderPronunciationTrack();
+}
+
+function checkPronQuiz(lessonId, idx, picked) {
+  const ls = (state.curriculum?.pronunciation_lessons || []).find((x) => x.id === lessonId);
+  if (!ls) return;
+  const q = ls.quiz[idx];
+  const ok = picked === q.answer;
+  const card = document.getElementById(`prq_${lessonId}_${idx}`);
+  if (card) { card.classList.toggle("ok", ok); card.classList.toggle("wrong", !ok); }
+  const fb = document.getElementById(`prqf_${lessonId}_${idx}`);
+  if (fb) fb.innerHTML = `<div class="drill-feedback ${ok ? "ok" : "wrong"}">${ok ? "✅ Chính xác!" : `❌ Đáp án đúng: <strong>${esc(q.answer)}</strong>`}<br/>💡 ${esc(q.explanation_vi)}</div>`;
+}
+
+function checkPart1Drill(id) {
+  const d = (state.curriculum?.part1_drills || []).find((x) => x.id === id);
+  if (!d) return;
+  const raw = (document.getElementById(`p1in_${id}`)?.value || "").trim().toLowerCase().replace(/\s+/g, " ");
+  if (!raw) { showToast("Hãy nghe rồi gõ đáp án trước nhé!"); return; }
+  const accepted = (d.accepted || [d.answer]).map((a) => String(a).trim().toLowerCase().replace(/\s+/g, " "));
+  const cleanDigits = (s) => s.replace(/[\s£$.,:-]/g, "");
+  const ok = accepted.includes(raw) || accepted.some((a) => cleanDigits(a) === cleanDigits(raw) && cleanDigits(raw).length > 0);
+  const card = document.getElementById(`p1card_${id}`);
+  if (card) { card.classList.toggle("ok", ok); card.classList.toggle("wrong", !ok); }
+  document.getElementById(`p1fb_${id}`).innerHTML = `
+    <div class="drill-feedback ${ok ? "ok" : "wrong"}">
+      ${ok ? `✅ Chính xác: <strong>${esc(d.answer)}</strong>` : `❌ Chưa khớp — Đáp án đúng: <strong>${esc(d.answer)}</strong>`}
+      <div class="muted mt-xs">🔊 Transcript: "${esc(d.speak_text)}"</div>
+      <div class="muted">💡 ${esc(d.tip_vi)}</div>
+    </div>
+  `;
+  if (ok) markFoundationItem(id);
+}
+
+function revealPart1Drill(id) {
+  const d = (state.curriculum?.part1_drills || []).find((x) => x.id === id);
+  if (!d) return;
+  document.getElementById(`p1fb_${id}`).innerHTML = `
+    <div class="drill-feedback ok">
+      <strong>Đáp án:</strong> ${esc(d.answer)}
+      <div class="muted mt-xs">🔊 Transcript: "${esc(d.speak_text)}"</div>
+      <div class="muted">💡 ${esc(d.tip_vi)}</div>
+    </div>
+  `;
+}
+
+// ---- 2B3. Micro-Skills Scaffolding Track (8 Lessons) ----
+
+function renderMicroskillsTrack() {
+  const cur = state.curriculum;
+  const lessons = cur.microskills_lessons || [];
+  const doneSet = new Set(cur.done_ids || []);
+  const active = lessons.find((l) => l.id === state.activeMicroId) || lessons[0];
+  if (!active) return;
+  state.activeMicroId = active.id;
+
+  const badgeColor = (sk) => (sk === "reading" ? "coral" : (sk === "listening" ? "amber" : "mint"));
+
+  const sidebarHtml = lessons.map((ls) => `
+    <button class="track-item ${ls.id === active.id ? "active" : ""}" onclick="selectMicroLesson('${esc(ls.id)}')">
+      <span class="num-badge ${badgeColor(ls.skill)}">${esc(ls.code)}</span>
+      <div class="track-item-meta">
+        <div class="track-item-title">${esc(ls.title)}</div>
+        <div class="track-item-sub"><span>${esc(ls.skill_label)}</span></div>
+      </div>
+    </button>
+  `).join("");
+
+  const cmp = active.comparison || {};
+  document.getElementById("roadmap-content").innerHTML = `
+    <div class="roadmap-layout">
+      <aside class="track-sidebar">
+        <div class="eyebrow mint" style="padding:4px 8px;">KỸ NĂNG LÀM BÀI (${lessons.length} BÀI)</div>
+        ${sidebarHtml}
+      </aside>
+      <div style="display:flex;flex-direction:column;gap:18px;">
+        <div class="card">
+          <div class="eyebrow ${badgeColor(active.skill)}">CHIẾN THUẬT ${esc(active.skill_label.toUpperCase())} · BÀI ${esc(active.code)}</div>
+          <h2>${esc(active.title)}</h2>
+          <p class="muted">${esc(active.subtitle)}</p>
+          <div class="card-amber mt-sm" style="font-size:13.5px;">🎯 <strong>Vì sao cần kỹ năng này trước khi làm đề:</strong> ${esc(active.why_vi)}</div>
+        </div>
+
+        <div class="card">
+          <div class="eyebrow mint">QUY TRÌNH 4 BƯỚC CẦM TAY CHỈ VIỆC</div>
+          <div class="bento-2 mt-sm">
+            ${(active.steps || []).map((st) => `
+              <div class="step-card">
+                <div style="font-weight:800;color:#162d4e;margin-bottom:6px;">${esc(st.step)}</div>
+                <div class="muted" style="white-space:pre-line;">${esc(st.detail)}</div>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="eyebrow coral">ĐỐI CHIẾU THỰC TẾ: BAND 4.5 (HAY MẮC) VS BAND 5.5–6.0+ (NÊN LÀM)</div>
+          <div class="bento-2 mt-sm">
+            <div class="card-coral">
+              <div class="eyebrow coral" style="margin-bottom:6px;">❌ ${esc(cmp.bad_label || "Cách làm dễ mất điểm")}</div>
+              <div style="white-space:pre-line;font-size:13.5px;">${esc(cmp.bad_text || "")}</div>
+            </div>
+            <div class="card" style="background:var(--emerald-bg);border-color:var(--emerald-border);padding:16px;">
+              <div class="eyebrow mint" style="margin-bottom:6px;color:var(--emerald);">✅ ${esc(cmp.good_label || "Cách làm ăn điểm")}</div>
+              <div style="white-space:pre-line;font-size:13.5px;color:#103923;">${esc(cmp.good_text || "")}</div>
+            </div>
+          </div>
+          <div class="muted mt-sm">💡 <strong>Điểm khác biệt ăn tiền:</strong> ${esc(cmp.why_better_vi || "")}</div>
+        </div>
+
+        <div class="card">
+          <div class="eyebrow">KIỂM TRA HIỂU CHIẾN THUẬT (${(active.quiz || []).length} CÂU)</div>
+          ${(active.quiz || []).map((q, idx) => `
+            <div class="question-card" id="msq_${esc(active.id)}_${idx}">
+              <div class="q-title">Câu ${idx + 1}: ${esc(q.prompt)}</div>
+              ${q.options.map((opt) => `
+                <label class="option-label">
+                  <input type="radio" name="ms_${esc(active.id)}_${idx}" value="${esc(opt)}" onchange="checkMicroQuiz('${esc(active.id)}', ${idx}, this.value)" />
+                  <span>${esc(opt)}</span>
+                </label>
+              `).join("")}
+              <div id="msqf_${esc(active.id)}_${idx}"></div>
+            </div>
+          `).join("")}
+        </div>
+
+        <div class="card">
+          <div class="eyebrow mint">THỰC HÀNH ỨNG DỤNG NGAY (${(active.practice || []).length} BÀI NGẮN)</div>
+          ${(active.practice || []).map((pr, idx) => {
+            const pid = `msp_${active.id}_${idx}`;
+            return `
+              <div class="question-card ${doneSet.has(pid) ? "ok" : ""}">
+                <div style="display:flex;justify-content:space-between;margin-bottom:6px;">
+                  <span class="status-pill mint">Thực hành ${idx + 1}</span>
+                  ${doneSet.has(pid) ? `<span class="status-pill mint">✓ Đã đạt</span>` : ""}
+                </div>
+                <div class="q-title">${esc(pr.prompt_vi)}</div>
+                <div class="card-amber mt-xs" style="padding:10px 14px;font-size:13.5px;color:var(--text);">${esc(pr.source_en)}</div>
+                <div class="muted mt-xs">💡 Gợi ý: ${esc(pr.hint_vi)}</div>
+                <textarea id="mspi_${esc(pid)}" rows="3" class="mt-sm" placeholder="Viết phần thực hành tiếng Anh của bạn tại đây..."></textarea>
+                <div class="btn-group mt-sm">
+                  <button class="btn btn-teal btn-sm" onclick="checkLocalProduction('mspi_${esc(pid)}', 'mspf_${esc(pid)}', ${JSON.stringify(pr.sample_en).replaceAll('"', "&quot;")}, ${JSON.stringify(pr.keywords || []).replaceAll('"', "&quot;")}, '${esc(pid)}')">✓ Kiểm tra nhanh &amp; Xem mẫu</button>
+                  <button class="btn btn-mint btn-sm" onclick="checkProductionWithAI('${esc(pid)}', 'mspi_${esc(pid)}', 'mspf_${esc(pid)}', ${JSON.stringify(pr.prompt_vi).replaceAll('"', "&quot;")}, ${JSON.stringify(pr.source_en || "").replaceAll('"', "&quot;")}, ${JSON.stringify(pr.sample_en).replaceAll('"', "&quot;")}, ${JSON.stringify(active.title).replaceAll('"', "&quot;")})">🤖 Gia sư AI chấm bài này</button>
+                </div>
+                <div id="mspf_${esc(pid)}"></div>
+              </div>
+            `;
+          }).join("")}
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function selectMicroLesson(id) {
+  state.activeMicroId = id;
+  renderMicroskillsTrack();
+}
+
+function checkMicroQuiz(lessonId, idx, picked) {
+  const ls = (state.curriculum?.microskills_lessons || []).find((x) => x.id === lessonId);
+  if (!ls) return;
+  const q = ls.quiz[idx];
+  const ok = picked === q.answer;
+  const card = document.getElementById(`msq_${lessonId}_${idx}`);
+  if (card) { card.classList.toggle("ok", ok); card.classList.toggle("wrong", !ok); }
+  const fb = document.getElementById(`msqf_${lessonId}_${idx}`);
+  if (fb) fb.innerHTML = `<div class="drill-feedback ${ok ? "ok" : "wrong"}">${ok ? "✅ Chuẩn chiến thuật!" : `❌ Đáp án đúng: <strong>${esc(q.answer)}</strong>`}<br/>💡 ${esc(q.explanation_vi)}</div>`;
 }
 
 // ---- 2C. Foundation Drills Track (Error Fix / Collocation / Translate / Dictation) ----
@@ -1293,9 +1870,9 @@ async function loadReviewHub() {
   try {
     const data = await api("/api/vocab");
     state.reviewItems = data.items || [];
-    const due = state.reviewItems.filter((x) => !x.mastered).length;
+    const due = state.reviewItems.filter((x) => x.is_due ?? !x.mastered).length;
     document.getElementById("nav-review-count").textContent = due;
-    document.getElementById("review-subtitle").textContent = `${state.reviewItems.length} thẻ tổng cộng · ${due} thẻ cần ôn tập hôm nay.`;
+    document.getElementById("review-subtitle").textContent = `${state.reviewItems.length} thẻ tổng cộng · ${due} thẻ đến hạn ôn hôm nay (chu kỳ SM-2: 1 → 3 → 7 → 14 → 30 ngày).`;
     renderReviewList();
   } catch (err) {
     showToast(err.message);
@@ -1305,7 +1882,8 @@ async function loadReviewHub() {
 function renderReviewList() {
   const q = (document.getElementById("review-search")?.value || "").trim().toLowerCase();
   const filtered = state.reviewItems.filter((it) => {
-    if (state.reviewFilter === "due" && it.mastered) return false;
+    const isDue = it.is_due ?? !it.mastered;
+    if (state.reviewFilter === "due" && !isDue) return false;
     if (state.reviewFilter === "mastered" && !it.mastered) return false;
     if (q && !it.word.toLowerCase().includes(q) && !(it.meaning_vi || "").toLowerCase().includes(q)) return false;
     return true;
@@ -1314,33 +1892,40 @@ function renderReviewList() {
   if (!filtered.length) {
     el.innerHTML = `
       <div style="text-align:center;padding:34px 16px;">
-        <h3>Bộ thẻ đang trống</h3>
+        <h3>${state.reviewFilter === "due" && state.reviewItems.length > 0 ? "🎉 Bạn đã hoàn thành hết thẻ đến hạn hôm nay!" : "Bộ thẻ đang trống"}</h3>
         <p class="muted" style="max-width:480px;margin:8px auto 16px auto;">
           Trong lúc học Ngữ pháp hoặc Từ vựng, hãy bấm <strong>"+ Ôn tập"</strong> để gom thẻ vào đây, hoặc bấm <strong>"+ Tạo thẻ mới"</strong> / <strong>"📋 Dán hàng loạt"</strong> từ Word/Excel.
         </p>
-        <button class="btn btn-mint" onclick="openRoadmapTrack('vocab')">Đi tới 80 thẻ Từ vựng →</button>
+        <button class="btn btn-mint" onclick="openRoadmapTrack('vocab')">Đi tới 280 thẻ Từ vựng →</button>
       </div>
     `;
     return;
   }
-  el.innerHTML = filtered.map((v) => `
-    <div class="bank-row">
-      <div style="flex:1;">
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-          <strong style="font-size:15px;color:var(--text);">${esc(v.word)}</strong>
-          ${v.ipa ? `<span class="fc-ipa" style="font-size:12.5px;">${esc(v.ipa)}</span>` : ""}
-          <span class="status-pill ${v.mastered ? "mint" : "coral"}" style="font-size:11px;padding:2px 8px;">${v.mastered ? "Đã nhớ" : "Cần ôn"}</span>
-          <span class="muted" style="font-size:11.5px;">${esc(v.source_skill)}</span>
+  el.innerHTML = filtered.map((v) => {
+    const isDue = v.is_due ?? !v.mastered;
+    const srsBadge = isDue
+      ? `<span class="status-pill coral" style="font-size:11px;padding:2px 8px;">Đến hạn hôm nay</span>`
+      : `<span class="status-pill mint" style="font-size:11px;padding:2px 8px;">Ôn lại sau ${v.interval_days || 1} ngày · ${esc(v.next_review_at)}</span>`;
+    return `
+      <div class="bank-row">
+        <div style="flex:1;">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <strong style="font-size:15px;color:var(--text);">${esc(v.word)}</strong>
+            ${v.ipa ? `<span class="fc-ipa" style="font-size:12.5px;">${esc(v.ipa)}</span>` : ""}
+            ${srsBadge}
+            ${v.repetitions > 0 ? `<span class="muted" style="font-size:11.5px;">Nhớ liên tiếp: ${v.repetitions} lần</span>` : ""}
+            <span class="muted" style="font-size:11.5px;">${esc(v.source_skill)}</span>
+          </div>
+          <div class="muted" style="margin-top:3px;">${esc(v.meaning_vi)}</div>
         </div>
-        <div class="muted" style="margin-top:3px;">${esc(v.meaning_vi)}</div>
+        <div class="btn-group">
+          <button class="btn btn-sm btn-ghost" onclick="speakWithBrowser(${JSON.stringify(v.word).replaceAll('"', "&quot;")}, 0.9)">🔊</button>
+          <button class="btn btn-sm btn-teal" onclick="toggleSrsMastered(${v.id}, ${!v.mastered})">${v.mastered ? "↩ Ôn lại" : "✓ Đã thuộc"}</button>
+          <button class="btn btn-sm btn-ghost" style="color:var(--coral);" onclick="deleteSrsCard(${v.id})">Xóa</button>
+        </div>
       </div>
-      <div class="btn-group">
-        <button class="btn btn-sm btn-ghost" onclick="speakWithBrowser(${JSON.stringify(v.word).replaceAll('"', "&quot;")}, 0.9)">🔊</button>
-        <button class="btn btn-sm btn-teal" onclick="toggleSrsMastered(${v.id}, ${!v.mastered})">${v.mastered ? "↩ Ôn lại" : "✓ Đã nhớ"}</button>
-        <button class="btn btn-sm btn-ghost" style="color:var(--coral);" onclick="deleteSrsCard(${v.id})">Xóa</button>
-      </div>
-    </div>
-  `).join("");
+    `;
+  }).join("");
 }
 
 document.querySelectorAll("#review-filter-tabs .pill-tab").forEach((b) => {
@@ -1353,7 +1938,7 @@ document.querySelectorAll("#review-filter-tabs .pill-tab").forEach((b) => {
 document.getElementById("review-search").addEventListener("input", renderReviewList);
 
 document.getElementById("btn-start-srs").addEventListener("click", () => {
-  const due = state.reviewItems.filter((x) => !x.mastered);
+  const due = state.reviewItems.filter((x) => x.is_due ?? !x.mastered);
   const deck = due.length ? due : state.reviewItems;
   if (!deck.length) { showToast("Chưa có thẻ nào để ôn — hãy bấm + Ôn tập trong Lộ trình hoặc + Tạo thẻ mới!"); return; }
   initFlashcardDeck(deck, "srs");
@@ -1443,6 +2028,8 @@ async function loadBank() {
     state.bankItems = data.items || [];
     state.bankStats = data.stats || { total: 0, by_skill: {} };
     document.getElementById("nav-bank-count").textContent = state.bankStats.total;
+    const bankHead = document.getElementById("bank-total-heading");
+    if (bankHead) bankHead.textContent = state.bankStats.total;
 
     const tiles = [
       ["listening", "🎧 Listening", "mint"],
@@ -1472,32 +2059,51 @@ function setBankFilter(sk) {
   renderBankList();
 }
 
+function setBankLevelFilter(lvl) {
+  state.bankLevelFilter = lvl;
+  document.querySelectorAll("#bank-level-bar .pill-tab").forEach((b) => b.classList.toggle("active", b.dataset.blevel === lvl));
+  renderBankList();
+}
+
 function renderBankList() {
   const q = (document.getElementById("bank-search")?.value || "").trim().toLowerCase();
   const list = state.bankItems.filter((it) => {
     if (state.bankFilter !== "all" && it.skill !== state.bankFilter) return false;
+    if (state.bankLevelFilter !== "all" && (it.level || "") !== state.bankLevelFilter) return false;
     if (q && !it.title.toLowerCase().includes(q) && !(it.subtype || "").toLowerCase().includes(q) && !(it.topic || "").toLowerCase().includes(q)) return false;
     return true;
   });
   const icons = { listening: "🎧", reading: "📖", writing: "✍️", speaking: "🎙️", placement: "🎯" };
   document.getElementById("bank-items-list").innerHTML = list.length
-    ? list.map((it) => `
-        <div class="bank-row">
-          <div>
-            <div style="font-weight:700;color:var(--text);">${icons[it.skill] || "📝"} ${esc(it.title)}</div>
-            <div class="muted" style="margin-top:2px;">
-              ${esc(it.skill.toUpperCase())}${it.subtype ? " · " + esc(it.subtype) : ""} ·
-              ${it.source === "ai" ? "✨ AI soạn" : "📦 Có sẵn"} ·
-              ${it.times_served > 0 ? `Đã mở ${it.times_served} lần` : "Mới"}
+    ? list.map((it) => {
+        const lvlBadge = it.level
+          ? `<span class="status-pill ${it.level === "Level 3" ? "coral" : (it.level === "Level 2" ? "amber" : "mint")}" style="font-size:11px;padding:2px 8px;margin-left:6px;">${esc(it.level)}${it.level === "Level 3" ? " · Chuẩn thi" : ""}</span>`
+          : "";
+        const metrics = [
+          it.word_count ? `~${it.word_count} từ` : "",
+          it.question_count ? `${it.question_count} câu` : "",
+        ].filter(Boolean).join(" · ");
+        return `
+          <div class="bank-row">
+            <div>
+              <div style="font-weight:700;color:var(--text);display:flex;align-items:center;flex-wrap:wrap;gap:4px;">
+                <span>${icons[it.skill] || "📝"} ${esc(it.title)}</span>${lvlBadge}
+              </div>
+              <div class="muted" style="margin-top:2px;">
+                ${esc(it.skill.toUpperCase())}${it.subtype ? " · " + esc(it.subtype) : ""}${metrics ? " · " + esc(metrics) : ""} ·
+                ${it.source === "ai" ? "✨ AI soạn" : "📦 Có sẵn"} ·
+                ${it.times_served > 0 ? `Đã mở ${it.times_served} lần` : "Mới"}
+              </div>
             </div>
+            <button class="btn btn-teal btn-sm" onclick="openExamFromBank(${it.id}, '${esc(it.skill)}')">Mở làm ngay →</button>
           </div>
-          <button class="btn btn-teal btn-sm" onclick="openExamFromBank(${it.id}, '${esc(it.skill)}')">Mở làm ngay →</button>
-        </div>
-      `).join("")
-    : `<p class="muted">Không tìm thấy đề phù hợp.</p>`;
+        `;
+      }).join("")
+    : `<p class="muted">Không tìm thấy đề phù hợp với bộ lọc hiện tại.</p>`;
 }
 
 document.querySelectorAll("#bank-filter-pills .pill-tab").forEach((b) => b.addEventListener("click", () => setBankFilter(b.dataset.bskill)));
+document.querySelectorAll("#bank-level-bar .pill-tab").forEach((b) => b.addEventListener("click", () => setBankLevelFilter(b.dataset.blevel)));
 document.getElementById("bank-search").addEventListener("input", renderBankList);
 document.getElementById("btn-bank-add-modal").addEventListener("click", () => openModal("bank-ai-modal"));
 document.getElementById("btn-confirm-bank-ai").addEventListener("click", async () => {
@@ -1580,7 +2186,7 @@ function renderListeningRoom(ex) {
           <h2>🎧 ${esc(ex.title)}</h2>
           <p class="muted">${esc(ex.part)} · ${esc(ex.context_vi)}</p>
         </div>
-        <span class="status-pill mint">${ex.bank_source === "ai" ? "AI soạn" : "Kho đề sẵn"}</span>
+        <span class="status-pill ${ex.level === "Level 3" ? "coral" : "mint"}">${esc(ex.level_label || `${ex.questions.length} câu · ${ex.part}`)}</span>
       </div>
       <div class="audio-bar" id="ls-audio-bar">${audioHtml}</div>
       ${ex.questions.map((q, i) => `
@@ -1657,7 +2263,7 @@ function renderReadingRoom(ex) {
           <button class="btn btn-sm btn-ghost" onclick="showBankBrowser()" style="margin-bottom:8px;">← Quay lại Kho đề</button>
           <h2>📖 ${esc(ex.title)}</h2>
         </div>
-        <span class="status-pill coral">${ex.questions.length} câu chuẩn IELTS</span>
+        <span class="status-pill ${ex.level === "Level 3" ? "coral" : (ex.level === "Level 2" ? "amber" : "mint")}">${esc(ex.level_label || `${ex.questions.length} câu chuẩn IELTS`)}</span>
       </div>
       <div class="grid-2">
         <div class="passage-box">${esc(ex.passage)}</div>
@@ -1764,6 +2370,36 @@ function renderActiveTool() {
   else renderHistoryTool();
 }
 
+function renderMarkdownTablePreview(promptText) {
+  const lines = String(promptText || "").split(/\r?\n/);
+  const tableLines = [];
+  for (let i = 0; i < lines.length; i++) {
+    const ln = lines[i].trim();
+    if (ln.startsWith("|") && ln.endsWith("|") && ln.split("|").length >= 3) {
+      tableLines.push(ln);
+    } else if (tableLines.length >= 2) {
+      break;
+    } else {
+      tableLines.length = 0;
+    }
+  }
+  if (tableLines.length < 2) return "";
+  const parseRow = (r) => r.replace(/^\||\|$/g, "").split("|").map((c) => c.trim());
+  const headers = parseRow(tableLines[0]);
+  const isSep = (r) => /^[\s|:-]+$/.test(r);
+  const bodyRows = tableLines.slice(1).filter((r) => !isSep(r)).map(parseRow);
+  if (!bodyRows.length) return "";
+  return `
+    <div class="data-table-wrap">
+      <div class="eyebrow mint" style="margin-bottom:8px;">📊 BẢNG SỐ LIỆU TASK 1 (HIỂN THỊ TRỰC QUAN)</div>
+      <table class="academic-table">
+        <thead><tr>${headers.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead>
+        <tbody>${bodyRows.map((row) => `<tr>${row.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody>
+      </table>
+    </div>
+  `;
+}
+
 function renderWritingTool(taskType) {
   const minW = taskType === "Task 1" ? 150 : 250;
   const mins = taskType === "Task 1" ? 20 : 40;
@@ -1795,8 +2431,9 @@ function renderWritingTool(taskType) {
               <button class="btn btn-ghost btn-sm" onclick="loadWritingPrompt('${taskType}', 'ai')">✨ AI soạn đề mới</button>
             </div>
           </div>
+          <div id="wt-table-preview">${taskType === "Task 1" ? renderMarkdownTablePreview(state.writingData.prompt || "") : ""}</div>
           <label>Đề bài (dán nguyên văn đề hoặc bấm "Lấy đề từ Kho"):
-            <textarea id="wt-prompt" rows="5" placeholder="Dán đề bài Writing ${taskType} vào đây...">${esc(state.writingData.prompt || "")}</textarea>
+            <textarea id="wt-prompt" rows="5" placeholder="Dán đề bài Writing ${taskType} vào đây..." oninput="${taskType === "Task 1" ? "document.getElementById('wt-table-preview').innerHTML=renderMarkdownTablePreview(this.value);" : ""}">${esc(state.writingData.prompt || "")}</textarea>
           </label>
           ${state.writingData.tips?.length ? `
             <div class="card-amber mt-sm" style="font-size:13px;">
@@ -1938,7 +2575,7 @@ async function submitWritingGrade(taskType) {
           `).join("")}
         </div>
         <div class="mt-md">
-          <h4>🌟 Bài viết nâng cấp mẫu</h4>
+          <h4>🌟 Bài viết nâng cấp mẫu (${esc(res.upgraded_target_label || "Tham khảo")})</h4>
           <div class="passage-box mt-xs">${esc(res.upgraded_essay)}</div>
         </div>
         ${renderSuggestedVocabStrip(res.vocab_suggestions, "Writing")}
@@ -2020,7 +2657,10 @@ function buildSpeakingBodyHtml(sp) {
     <div class="recorder-box mt-md">
       <span class="rec-dot" id="sp-rec-dot"></span>
       <button class="btn btn-coral" id="sp-rec-btn" onclick="toggleMicRec('sp-answer-box', 'sp-rec-btn', 'sp-rec-dot')">🎙️ Bắt đầu ghi âm trả lời</button>
-      <span class="muted">Ghi âm trực tiếp qua micro (nhận diện bằng Gemini 3.5 Transcribe) hoặc gõ câu trả lời bên dưới.</span>
+      <span class="muted">Ghi âm qua micro (tự nhận diện lời nói &amp; lưu file nghe lại giọng bạn) hoặc gõ trực tiếp bên dưới.</span>
+    </div>
+    <div id="sp-user-audio-slot">
+      ${state.lastUserAudioUrl ? `<div class="self-audio-box"><strong>🎧 Giọng ghi âm của bạn:</strong><audio controls src="${esc(state.lastUserAudioUrl)}"></audio></div>` : ""}
     </div>
     <textarea id="sp-answer-box" rows="5" class="mt-sm" placeholder="Lời nói của bạn sẽ tự chuyển thành chữ ở đây..."></textarea>
     <div style="display:flex;justify-content:flex-end;margin-top:12px;">
@@ -2074,9 +2714,22 @@ async function toggleMicRec(boxId, btnId, dotId) {
     mr.ondataavailable = (e) => { if (e.data.size > 0) state.audioChunks.push(e.data); };
     mr.onstop = async () => {
       stream.getTracks().forEach((t) => t.stop());
-      const blob = new Blob(state.audioChunks, { type: mr.mimeType || "audio/webm" });
+      const mime = mr.mimeType || "audio/webm";
+      const blob = new Blob(state.audioChunks, { type: mime });
+      if (state.lastUserAudioUrl) {
+        try { URL.revokeObjectURL(state.lastUserAudioUrl); } catch (_) {}
+      }
+      state.lastUserAudioUrl = URL.createObjectURL(blob);
+      const userAudioSlot = document.getElementById("sp-user-audio-slot");
+      if (userAudioSlot && state.recordingTarget === "sp-answer-box") {
+        userAudioSlot.innerHTML = `<div class="self-audio-box"><strong>🎧 Nghe lại giọng ghi âm của bạn:</strong><audio controls src="${esc(state.lastUserAudioUrl)}"></audio></div>`;
+      }
+      let filename = "speaking.webm";
+      if (mime.includes("mp4") || mime.includes("m4a") || mime.includes("aac")) filename = "speaking.m4a";
+      else if (mime.includes("ogg")) filename = "speaking.ogg";
+      else if (mime.includes("wav")) filename = "speaking.wav";
       const fd = new FormData();
-      fd.append("audio", blob, "speaking.webm");
+      fd.append("audio", blob, filename);
       try {
         showLoading("🎙️ Đang nhận diện giọng nói...");
         const res = await api("/api/transcribe", { method: "POST", body: fd });
@@ -2131,8 +2784,10 @@ async function submitSpeakingTool() {
             </div>
           `).join("")}
         </div>
+        ${res.pronunciation_note_vi ? `<div class="honesty-note">ℹ️ ${esc(res.pronunciation_note_vi)}</div>` : ""}
+        ${state.lastUserAudioUrl ? `<div class="self-audio-box"><strong>🎧 Nghe lại bản ghi âm của bạn để tự đối chiếu:</strong><audio controls src="${esc(state.lastUserAudioUrl)}"></audio></div>` : ""}
         <div class="mt-md">
-          <h4>🌟 Mẫu trả lời nâng cấp (Luyện Shadowing!)</h4>
+          <h4>🌟 Mẫu trả lời nâng cấp · ${esc(res.upgraded_target_label || "Luyện Shadowing")}</h4>
           ${res.upgraded_audio_url ? `<div class="audio-bar mt-xs"><audio controls src="${esc(res.upgraded_audio_url)}"></audio></div>` : `<button class="btn btn-sm btn-teal mt-xs" onclick="speakWithBrowser(${JSON.stringify(res.upgraded_answer).replaceAll('"', "&quot;")})">🔊 Nghe mẫu</button>`}
           <div class="passage-box mt-xs">${esc(res.upgraded_answer)}</div>
         </div>

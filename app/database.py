@@ -148,7 +148,10 @@ def init_db() -> None:
                 created_at TEXT NOT NULL,
                 pos_vi TEXT NOT NULL DEFAULT 'COLLOCATION',
                 usage_vi TEXT NOT NULL DEFAULT '',
-                examples_json TEXT NOT NULL DEFAULT '[]'
+                examples_json TEXT NOT NULL DEFAULT '[]',
+                interval_days INTEGER NOT NULL DEFAULT 0,
+                repetitions INTEGER NOT NULL DEFAULT 0,
+                next_review_at TEXT
             );
 
             CREATE TABLE IF NOT EXISTS exercise_bank (
@@ -202,6 +205,12 @@ def init_db() -> None:
             conn.execute("ALTER TABLE vocab_items ADD COLUMN usage_vi TEXT NOT NULL DEFAULT ''")
         if "examples_json" not in voc_cols:
             conn.execute("ALTER TABLE vocab_items ADD COLUMN examples_json TEXT NOT NULL DEFAULT '[]'")
+        if "interval_days" not in voc_cols:
+            conn.execute("ALTER TABLE vocab_items ADD COLUMN interval_days INTEGER NOT NULL DEFAULT 0")
+        if "repetitions" not in voc_cols:
+            conn.execute("ALTER TABLE vocab_items ADD COLUMN repetitions INTEGER NOT NULL DEFAULT 0")
+        if "next_review_at" not in voc_cols:
+            conn.execute("ALTER TABLE vocab_items ADD COLUMN next_review_at TEXT")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_vocab_user ON vocab_items (user_id, mastered, id)")
 
         # Migrate legacy single-user row into users(id=1) if users is empty
@@ -686,6 +695,11 @@ def get_dashboard_data(user_id: int = 1) -> dict[str, Any]:
             "SELECT COUNT(*) FROM vocab_items WHERE user_id = ? AND mastered = 1",
             (user_id,),
         ).fetchone()[0]
+        today_iso = datetime.date.today().isoformat()
+        vocab_due = conn.execute(
+            "SELECT COUNT(*) FROM vocab_items WHERE user_id = ? AND (next_review_at IS NULL OR next_review_at = '' OR next_review_at <= ?)",
+            (user_id, today_iso),
+        ).fetchone()[0]
         skill_counts_rows = conn.execute(
             "SELECT skill, COUNT(*) as cnt, AVG(band_score) as avg_band FROM submissions WHERE user_id = ? GROUP BY skill",
             (user_id,),
@@ -708,6 +722,7 @@ def get_dashboard_data(user_id: int = 1) -> dict[str, Any]:
             "total_exercises": total_exercises,
             "vocab_total": vocab_total,
             "vocab_mastered": vocab_mastered,
+            "vocab_due": vocab_due,
             "by_skill": skill_stats,
         },
         "progress_series": progress_series,
@@ -744,11 +759,85 @@ def add_vocab(
     )
 
 
+_SRS_INTERVALS = (1, 3, 7, 14, 30)
+
+
+def _format_vocab_row(row: sqlite3.Row) -> dict[str, Any]:
+    today_iso = datetime.date.today().isoformat()
+    d = dict(row)
+    d["mastered"] = bool(d.get("mastered"))
+    d["interval_days"] = int(d.get("interval_days") or 0)
+    d["repetitions"] = int(d.get("repetitions") or 0)
+    next_rev = d.get("next_review_at") or ""
+    d["next_review_at"] = next_rev or today_iso
+    d["is_due"] = (not next_rev) or (next_rev <= today_iso)
+    try:
+        d["examples"] = json.loads(d.pop("examples_json", "[]") or "[]")
+    except Exception:
+        d["examples"] = []
+    return d
+
+
+def review_vocab_srs(vocab_id: int, remembered: bool, user_id: int = 1) -> dict[str, Any] | None:
+    """Real SM-2 lite spaced repetition schedule: 1 -> 3 -> 7 -> 14 -> 30 days."""
+    _ensure_vocab_extra_columns()
+    today = datetime.date.today()
+    today_iso = today.isoformat()
+    with _connect() as conn:
+        row = conn.execute(
+            "SELECT * FROM vocab_items WHERE id = ? AND user_id = ?",
+            (vocab_id, user_id),
+        ).fetchone()
+        if not row:
+            return None
+        prev_reps = int(row["repetitions"] or 0)
+        if remembered:
+            new_reps = prev_reps + 1
+            interval = _SRS_INTERVALS[min(new_reps - 1, len(_SRS_INTERVALS) - 1)]
+            next_due = (today + datetime.timedelta(days=interval)).isoformat()
+            mastered_flag = 1 if interval >= 14 else 0
+        else:
+            new_reps = 0
+            interval = 0
+            next_due = today_iso
+            mastered_flag = 0
+
+        conn.execute(
+            """
+            UPDATE vocab_items
+            SET repetitions = ?, interval_days = ?, next_review_at = ?, mastered = ?
+            WHERE id = ? AND user_id = ?
+            """,
+            (new_reps, interval, next_due, mastered_flag, vocab_id, user_id),
+        )
+        conn.commit()
+        updated = conn.execute("SELECT * FROM vocab_items WHERE id = ?", (vocab_id,)).fetchone()
+    if remembered:
+        add_xp(10, user_id=user_id)
+    else:
+        _record_today_active(user_id)
+    return _format_vocab_row(updated) if updated else None
+
+
 def toggle_vocab_mastered(vocab_id: int, mastered: bool, user_id: int = 1) -> bool:
+    _ensure_vocab_extra_columns()
+    today = datetime.date.today()
+    if mastered:
+        interval = 14
+        reps = 4
+        next_due = (today + datetime.timedelta(days=interval)).isoformat()
+    else:
+        interval = 0
+        reps = 0
+        next_due = today.isoformat()
     with _connect() as conn:
         cur = conn.execute(
-            "UPDATE vocab_items SET mastered = ? WHERE id = ? AND user_id = ?",
-            (1 if mastered else 0, vocab_id, user_id),
+            """
+            UPDATE vocab_items
+            SET mastered = ?, interval_days = ?, repetitions = ?, next_review_at = ?
+            WHERE id = ? AND user_id = ?
+            """,
+            (1 if mastered else 0, interval, reps, next_due, vocab_id, user_id),
         )
         conn.commit()
         return cur.rowcount > 0
@@ -991,7 +1080,7 @@ def bank_list_unserved(skills: tuple[str, ...]) -> list[dict[str, Any]]:
 
 
 def bank_list(skill: str = "all", limit: int = 300) -> list[dict[str, Any]]:
-    cols = "id, skill, subtype, title, topic, source, times_served, last_served_at, created_at"
+    cols = "id, skill, subtype, title, topic, source, times_served, last_served_at, created_at, payload_json"
     order = (
         "CASE skill WHEN 'placement' THEN 0 WHEN 'listening' THEN 1 WHEN 'reading' THEN 2 "
         "WHEN 'writing' THEN 3 ELSE 4 END, subtype, times_served ASC, id DESC"
@@ -1007,7 +1096,23 @@ def bank_list(skill: str = "all", limit: int = 300) -> list[dict[str, Any]]:
                 f"SELECT {cols} FROM exercise_bank ORDER BY {order} LIMIT ?",
                 (limit,),
             ).fetchall()
-    return [dict(r) for r in rows]
+    items: list[dict[str, Any]] = []
+    for r in rows:
+        d = dict(r)
+        raw_p = d.pop("payload_json", "{}")
+        try:
+            p = json.loads(raw_p or "{}")
+        except Exception:
+            p = {}
+        d["level"] = p.get("level") or ("Level 1" if d["skill"] in ("reading", "listening") else "")
+        d["level_label"] = p.get("level_label") or ""
+        if d["skill"] == "reading":
+            d["word_count"] = int(p.get("word_count") or len((p.get("passage") or "").split()))
+            d["question_count"] = len(p.get("questions") or [])
+        elif d["skill"] == "listening":
+            d["question_count"] = len(p.get("questions") or [])
+        items.append(d)
+    return items
 
 
 def bank_stats() -> dict[str, Any]:
@@ -1041,9 +1146,9 @@ def bank_stats() -> dict[str, Any]:
 def seed_bank_if_needed(seed_items: list[dict[str, Any]]) -> int:
     with _connect() as conn:
         existing = {
-            r["seed_key"]: (int(r["id"]), r["title"])
+            r["seed_key"]: (int(r["id"]), r["title"], r["payload_json"])
             for r in conn.execute(
-                "SELECT id, seed_key, title FROM exercise_bank WHERE seed_key IS NOT NULL"
+                "SELECT id, seed_key, title, payload_json FROM exercise_bank WHERE seed_key IS NOT NULL"
             ).fetchall()
         }
     added = 0
@@ -1051,8 +1156,9 @@ def seed_bank_if_needed(seed_items: list[dict[str, Any]]) -> int:
         key = item["seed_key"]
         clean = clean_payload(item["payload"])
         title, topic = derive_bank_meta(item["skill"], item["subtype"], clean)
+        new_json = json.dumps(clean, ensure_ascii=False)
         if key in existing:
-            row_id, old_title = existing[key]
+            row_id, old_title, old_json = existing[key]
             if old_title != title:
                 with _connect() as conn:
                     conn.execute(
@@ -1062,9 +1168,25 @@ def seed_bank_if_needed(seed_items: list[dict[str, Any]]) -> int:
                             times_served = 0, last_served_at = NULL
                         WHERE id = ?
                         """,
-                        (item["skill"], item["subtype"], title, topic, json.dumps(clean, ensure_ascii=False), row_id),
+                        (item["skill"], item["subtype"], title, topic, new_json, row_id),
                     )
                     conn.commit()
+            else:
+                # Preserve existing generated audio_url if present while syncing new metadata like level/word_count
+                try:
+                    old_obj = json.loads(old_json or "{}")
+                except Exception:
+                    old_obj = {}
+                if old_obj.get("level") != clean.get("level") or old_obj.get("word_count") != clean.get("word_count"):
+                    merged = dict(clean)
+                    if old_obj.get("audio_url"):
+                        merged["audio_url"] = old_obj["audio_url"]
+                    with _connect() as conn:
+                        conn.execute(
+                            "UPDATE exercise_bank SET payload_json = ? WHERE id = ?",
+                            (json.dumps(merged, ensure_ascii=False), row_id),
+                        )
+                        conn.commit()
             continue
         bank_add(item["skill"], item["subtype"], item["payload"], source="seed", seed_key=key)
         added += 1
@@ -1143,6 +1265,12 @@ def _ensure_vocab_extra_columns() -> None:
             conn.execute("ALTER TABLE vocab_items ADD COLUMN usage_vi TEXT NOT NULL DEFAULT ''")
         if "examples_json" not in cols:
             conn.execute("ALTER TABLE vocab_items ADD COLUMN examples_json TEXT NOT NULL DEFAULT '[]'")
+        if "interval_days" not in cols:
+            conn.execute("ALTER TABLE vocab_items ADD COLUMN interval_days INTEGER NOT NULL DEFAULT 0")
+        if "repetitions" not in cols:
+            conn.execute("ALTER TABLE vocab_items ADD COLUMN repetitions INTEGER NOT NULL DEFAULT 0")
+        if "next_review_at" not in cols:
+            conn.execute("ALTER TABLE vocab_items ADD COLUMN next_review_at TEXT")
         conn.commit()
 
 
@@ -1251,6 +1379,29 @@ def set_card_memory(card_id: str, status: str, user_id: int = 1) -> dict[str, st
     return mem
 
 
+def get_grammar_checklists(user_id: int = 1) -> dict[str, list[int]]:
+    try:
+        data = json.loads(_user_kv_get(user_id, "grammar_checklists", "{}"))
+        if not isinstance(data, dict):
+            return {}
+        return {str(k): [int(i) for i in v if isinstance(i, int)] for k, v in data.items() if isinstance(v, list)}
+    except Exception:
+        return {}
+
+
+def toggle_grammar_checklist(lesson_id: str, index: int, checked: bool, user_id: int = 1) -> dict[str, list[int]]:
+    data = get_grammar_checklists(user_id)
+    cur = set(data.get(lesson_id, []))
+    if checked:
+        cur.add(int(index))
+    else:
+        cur.discard(int(index))
+    data[lesson_id] = sorted(cur)
+    _user_kv_set(user_id, "grammar_checklists", json.dumps(data, ensure_ascii=False))
+    _record_today_active(user_id)
+    return data
+
+
 def get_study_notes(user_id: int = 1) -> str:
     return _user_kv_get(user_id, "study_notes", "")
 
@@ -1274,6 +1425,7 @@ def add_rich_vocab(
 ) -> dict[str, Any]:
     _ensure_vocab_extra_columns()
     now = _now_str()
+    today_iso = datetime.date.today().isoformat()
     cleaned = word.strip()
     ex_json = json.dumps(examples or [], ensure_ascii=False)
     with _connect() as conn:
@@ -1290,10 +1442,11 @@ def add_rich_vocab(
                     pos_vi = CASE WHEN ? != '' THEN ? ELSE pos_vi END,
                     usage_vi = CASE WHEN ? != '' THEN ? ELSE usage_vi END,
                     examples_json = CASE WHEN ? != '[]' THEN ? ELSE examples_json END,
-                    mastered = 0
+                    mastered = 0,
+                    next_review_at = ?
                 WHERE id = ? AND user_id = ?
                 """,
-                (ipa, ipa, meaning_vi, meaning_vi, pos_vi, pos_vi, usage_vi, usage_vi, ex_json, ex_json, existing["id"], user_id),
+                (ipa, ipa, meaning_vi, meaning_vi, pos_vi, pos_vi, usage_vi, usage_vi, ex_json, ex_json, today_iso, existing["id"], user_id),
             )
             conn.commit()
             row = conn.execute("SELECT * FROM vocab_items WHERE id = ?", (existing["id"],)).fetchone()
@@ -1301,36 +1454,30 @@ def add_rich_vocab(
             cur = conn.execute(
                 """
                 INSERT INTO vocab_items
-                    (user_id, word, ipa, meaning_vi, example, band_level, source_skill, mastered, created_at, pos_vi, usage_vi, examples_json)
-                VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
+                    (user_id, word, ipa, meaning_vi, example, band_level, source_skill, mastered, created_at, pos_vi, usage_vi, examples_json, interval_days, repetitions, next_review_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, 0, 0, ?)
                 """,
-                (user_id, cleaned, ipa.strip(), meaning_vi.strip(), example.strip(), band_level, source_skill, now, pos_vi, usage_vi, ex_json),
+                (user_id, cleaned, ipa.strip(), meaning_vi.strip(), example.strip(), band_level, source_skill, now, pos_vi, usage_vi, ex_json, today_iso),
             )
             conn.commit()
             row = conn.execute("SELECT * FROM vocab_items WHERE id = ?", (cur.lastrowid,)).fetchone()
-    d = dict(row)
-    d["mastered"] = bool(d["mastered"])
-    try:
-        d["examples"] = json.loads(d.pop("examples_json", "[]") or "[]")
-    except Exception:
-        d["examples"] = []
-    return d
+    return _format_vocab_row(row)
 
 
 def list_rich_vocab(user_id: int = 1) -> list[dict[str, Any]]:
     _ensure_vocab_extra_columns()
+    today_iso = datetime.date.today().isoformat()
     with _connect() as conn:
         rows = conn.execute(
-            "SELECT * FROM vocab_items WHERE user_id = ? ORDER BY mastered ASC, id DESC",
-            (user_id,),
+            """
+            SELECT * FROM vocab_items
+            WHERE user_id = ?
+            ORDER BY
+                CASE WHEN next_review_at IS NULL OR next_review_at = '' OR next_review_at <= ? THEN 0 ELSE 1 END,
+                mastered ASC,
+                next_review_at ASC,
+                id DESC
+            """,
+            (user_id, today_iso),
         ).fetchall()
-    out: list[dict[str, Any]] = []
-    for r in rows:
-        d = dict(r)
-        d["mastered"] = bool(d["mastered"])
-        try:
-            d["examples"] = json.loads(d.pop("examples_json", "[]") or "[]")
-        except Exception:
-            d["examples"] = []
-        out.append(d)
-    return out
+    return [_format_vocab_row(r) for r in rows]

@@ -23,6 +23,8 @@ from app.bank_data.foundation_bank import (
     TRANSLATE_EXERCISES,
 )
 from app.bank_data.grammar_lessons import GRAMMAR_LESSONS
+from app.bank_data.microskills_bank import MICROSKILLS_LESSONS
+from app.bank_data.pronunciation_bank import PART1_DRILLS, PRONUNCIATION_LESSONS
 from app.bank_data.vocab_topics_bank import VOCAB_TOPICS
 from app.bank_worker import BankWorker
 from app.config import (
@@ -56,6 +58,7 @@ from app.database import (
     get_card_memory,
     get_dashboard_data,
     get_foundation_done,
+    get_grammar_checklists,
     get_growth_status,
     get_lesson_stars,
     get_or_create_session_secret,
@@ -73,12 +76,14 @@ from app.database import (
     payload_has_audio,
     record_submission,
     register_user,
+    review_vocab_srs,
     save_placement_result,
     save_study_notes,
     seed_bank_if_needed,
     set_card_memory,
     set_lesson_stars,
     set_prefetch_settings,
+    toggle_grammar_checklist,
     toggle_roadmap_task,
     toggle_vocab_mastered,
     update_profile_settings,
@@ -198,7 +203,7 @@ def _check_ai_access(user: dict[str, Any]) -> None:
         if is_public_mode() and not user.get("is_admin"):
             raise HTTPException(
                 status_code=503,
-                detail="Tính năng chấm bài AI đang tạm bảo trì. Bạn vẫn học bình thường 8 bài Ngữ pháp, 80 Flashcard và 188 đề có sẵn!",
+                detail="Tính năng chấm bài AI đang tạm bảo trì. Bạn vẫn học bình thường 16 bài Ngữ pháp, 280 Flashcard, 6 bài Phát âm, 8 bài Kỹ năng và Kho đề có sẵn!",
             )
         raise HTTPException(
             status_code=400,
@@ -211,7 +216,7 @@ def _check_ai_access(user: dict[str, Any]) -> None:
             status_code=429,
             detail=(
                 f"Bạn đã dùng hết {used}/{cap} lượt chấm AI miễn phí trong ngày hôm nay. "
-                "Ngày mai lượt sẽ tự làm mới — lúc này bạn vẫn học không giới hạn 8 bài Ngữ pháp, 80 Flashcard và 188 đề nhé!"
+                "Ngày mai lượt sẽ tự làm mới — lúc này bạn vẫn học không giới hạn 16 bài Ngữ pháp, 280 Flashcard, Phát âm & Kho đề nhé!"
             ),
         )
 
@@ -367,6 +372,25 @@ class VocabMasteredPayload(BaseModel):
     mastered: bool
 
 
+class VocabReviewPayload(BaseModel):
+    remembered: bool
+
+
+class GrammarChecklistPayload(BaseModel):
+    lesson_id: str
+    index: int
+    checked: bool
+
+
+class ProductionCheckPayload(BaseModel):
+    item_id: str = ""
+    prompt_vi: str
+    source_en: str = ""
+    user_answer: str
+    sample_en: str = ""
+    focus_vi: str = ""
+
+
 class PrefetchConfigPayload(BaseModel):
     enabled: bool | None = None
     target: int | None = None
@@ -409,7 +433,7 @@ def _handle_gemini_error(exc: Exception) -> None:
             status_code=429,
             detail=(
                 "Hệ thống AI đang chạm giới hạn lượt gọi tạm thời. "
-                "Bạn vẫn có thể học không giới hạn 8 bài Ngữ pháp, 80 Flashcard và 188 đề có sẵn trong Kho đề!"
+                "Bạn vẫn có thể học không giới hạn 16 bài Ngữ pháp, 280 Flashcard, 6 bài Phát âm, 8 bài Kỹ năng và Kho đề có sẵn!"
             ),
         )
     raise HTTPException(status_code=500, detail=f"Lỗi xử lý AI: {msg}")
@@ -610,8 +634,12 @@ def api_dashboard(user: dict[str, Any] | None = Depends(get_optional_user)) -> d
     counts = {
         "grammar_lessons": len(GRAMMAR_LESSONS),
         "grammar_questions": sum(len(ls.get("quiz", [])) for ls in GRAMMAR_LESSONS),
+        "grammar_production": sum(len(ls.get("production", [])) for ls in GRAMMAR_LESSONS),
         "vocab_topics": len(VOCAB_TOPICS),
         "vocab_cards": sum(len(t.get("cards", [])) for t in VOCAB_TOPICS),
+        "pronunciation_lessons": len(PRONUNCIATION_LESSONS),
+        "part1_drills": len(PART1_DRILLS),
+        "microskills_lessons": len(MICROSKILLS_LESSONS),
         "bank_total": bstats["total"],
     }
     limit = get_ai_daily_limit()
@@ -632,7 +660,7 @@ def api_dashboard(user: dict[str, Any] | None = Depends(get_optional_user)) -> d
                 "diagnosis_summary": "Đăng nhập hoặc tạo tài khoản miễn phí để lưu tiến độ 6 tuần, XP, Sổ tay và chấm bài cùng AI!",
                 "roadmap": ROADMAP_55,
             },
-            "stats": {"total_exercises": 0, "vocab_total": 0, "vocab_mastered": 0, "by_skill": {}},
+            "stats": {"total_exercises": 0, "vocab_total": 0, "vocab_mastered": 0, "vocab_due": 0, "by_skill": {}},
             "progress_series": [],
             "recent_submissions": [],
             "bank_stats": bstats,
@@ -1131,7 +1159,17 @@ async def api_transcribe(
     if not raw:
         raise HTTPException(status_code=400, detail="Không nhận được dữ liệu âm thanh từ microphone.")
     _check_ai_access(user)
-    suffix = Path(audio.filename or "recording.webm").suffix or ".webm"
+    suffix = Path(audio.filename or "").suffix.lower()
+    if not suffix or suffix not in (".webm", ".m4a", ".mp4", ".ogg", ".wav", ".mp3"):
+        ctype = (audio.content_type or "").lower()
+        if "mp4" in ctype or "m4a" in ctype or "aac" in ctype:
+            suffix = ".m4a"
+        elif "ogg" in ctype:
+            suffix = ".ogg"
+        elif "wav" in ctype:
+            suffix = ".wav"
+        else:
+            suffix = ".webm"
     try:
         transcript = engine.transcribe_audio_bytes(raw, suffix=suffix)
         return {"transcript": transcript}
@@ -1260,6 +1298,18 @@ def api_bulk_add_vocab(payload: VocabBulkPayload, user: dict[str, Any] = Depends
     return {"added": added, "items": list_rich_vocab(user_id=uid)}
 
 
+@app.post("/api/vocab/{vocab_id}/review")
+def api_review_vocab_srs(
+    vocab_id: int,
+    payload: VocabReviewPayload,
+    user: dict[str, Any] = Depends(require_user),
+) -> dict[str, Any]:
+    item = review_vocab_srs(vocab_id, payload.remembered, user_id=user["id"])
+    if not item:
+        raise HTTPException(status_code=404, detail="Không tìm thấy từ vựng.")
+    return {"ok": True, "item": item, "growth": get_growth_status(user["id"])}
+
+
 @app.patch("/api/vocab/{vocab_id}")
 def api_toggle_vocab(
     vocab_id: int,
@@ -1350,12 +1400,16 @@ def api_curriculum(user: dict[str, Any] | None = Depends(get_optional_user)) -> 
             "authenticated": False,
             "grammar_lessons": GRAMMAR_LESSONS,
             "vocab_topics": VOCAB_TOPICS,
+            "pronunciation_lessons": PRONUNCIATION_LESSONS,
+            "part1_drills": PART1_DRILLS,
+            "microskills_lessons": MICROSKILLS_LESSONS,
             "error_fix": ERROR_FIX_EXERCISES,
             "collocations": COLLOCATION_EXERCISES,
             "translate": TRANSLATE_EXERCISES,
             "dictation": DICTATION_EXERCISES,
             "lesson_stars": {},
             "card_memory": {},
+            "grammar_checklists": {},
             "done_ids": [],
             "growth": {"xp": 0, "current": GROWTH_STAGES[0], "next": GROWTH_STAGES[1], "percent": 0, "stages": GROWTH_STAGES},
         }
@@ -1364,15 +1418,54 @@ def api_curriculum(user: dict[str, Any] | None = Depends(get_optional_user)) -> 
         "authenticated": True,
         "grammar_lessons": GRAMMAR_LESSONS,
         "vocab_topics": VOCAB_TOPICS,
+        "pronunciation_lessons": PRONUNCIATION_LESSONS,
+        "part1_drills": PART1_DRILLS,
+        "microskills_lessons": MICROSKILLS_LESSONS,
         "error_fix": ERROR_FIX_EXERCISES,
         "collocations": COLLOCATION_EXERCISES,
         "translate": TRANSLATE_EXERCISES,
         "dictation": DICTATION_EXERCISES,
         "lesson_stars": get_lesson_stars(uid),
         "card_memory": get_card_memory(uid),
+        "grammar_checklists": get_grammar_checklists(uid),
         "done_ids": get_foundation_done(uid),
         "growth": get_growth_status(uid),
     }
+
+
+@app.post("/api/curriculum/checklist")
+def api_toggle_grammar_checklist(
+    payload: GrammarChecklistPayload,
+    user: dict[str, Any] = Depends(require_user),
+) -> dict[str, Any]:
+    checklists = toggle_grammar_checklist(payload.lesson_id, payload.index, payload.checked, user_id=user["id"])
+    return {"grammar_checklists": checklists}
+
+
+@app.post("/api/grammar/check-production")
+def api_grammar_check_production(
+    payload: ProductionCheckPayload,
+    user: dict[str, Any] = Depends(require_user),
+) -> dict[str, Any]:
+    if not payload.user_answer.strip():
+        raise HTTPException(status_code=400, detail="Bạn chưa nhập câu trả lời tiếng Anh.")
+    _check_ai_access(user)
+    uid = user["id"]
+    try:
+        res = engine.check_production_drill(
+            task_prompt_vi=payload.prompt_vi,
+            source_en=payload.source_en,
+            user_answer=payload.user_answer,
+            sample_en=payload.sample_en,
+            focus_vi=payload.focus_vi,
+        )
+        done_ids = get_foundation_done(uid)
+        if payload.item_id and res.get("is_good"):
+            done_ids = mark_foundation_done(payload.item_id, True, user_id=uid)
+            add_xp(15, user_id=uid)
+        return {**res, "done_ids": done_ids, "growth": get_growth_status(uid)}
+    except Exception as exc:
+        _handle_gemini_error(exc)
 
 
 @app.post("/api/curriculum/stars")

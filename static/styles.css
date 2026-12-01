@@ -1079,3 +1079,165 @@ label { display: flex; flex-direction: column; font-size: 12.5px; color: var(--t
   .stage-track { grid-template-columns: repeat(3, 1fr); }
   .nav-links { overflow-x: auto; }
 }
+
+/* ================= V5 CURRICULUM UPGRADE STYLES (CAMBRIDGE PAPER & NAVY) ================= */
+.stage-divider {
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #162d4e;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 5px 10px;
+  margin: 8px 0 4px 0;
+}
+.stage-divider:first-of-type { margin-top: 2px; }
+
+.paraphrase-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+.paraphrase-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 700;
+  background: var(--navy-soft);
+  color: #162d4e;
+  border: 1px solid var(--navy-soft-border);
+}
+.word-family-bar {
+  margin-top: 6px;
+  font-size: 12.5px;
+  color: var(--muted);
+  background: var(--bg);
+  border: 1px dashed var(--border-strong);
+  border-radius: 10px;
+  padding: 6px 12px;
+}
+
+.pair-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 12px;
+}
+.pair-card {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pair-vs {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 8px;
+}
+.pair-side {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px;
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.14s ease, transform 0.14s ease;
+}
+.pair-side:hover { border-color: #162d4e; transform: translateY(-1px); }
+.pair-word { font-size: 16px; font-weight: 800; color: #162d4e; }
+.pair-ipa { font-size: 12.5px; color: var(--coral); font-family: Consolas, monospace; }
+.pair-mean { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+
+.match-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  margin-top: 12px;
+}
+.match-col {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.match-btn {
+  width: 100%;
+  text-align: left;
+  padding: 11px 14px;
+  border-radius: 10px;
+  border: 1.5px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 700;
+  font-size: 13.5px;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+.match-btn:hover { border-color: #162d4e; background: var(--bg); }
+.match-btn.selected { border-color: #162d4e; background: #162d4e; color: #ffffff; }
+.match-btn.matched { border-color: var(--emerald); background: var(--emerald-bg); color: var(--emerald); cursor: default; }
+.match-btn.wrong-flash { border-color: var(--coral); background: var(--coral-bg); color: var(--coral); }
+
+.data-table-wrap {
+  margin: 12px 0;
+  overflow-x: auto;
+  background: var(--bg);
+  border: 1px solid var(--border-strong);
+  border-radius: 12px;
+  padding: 12px;
+}
+.academic-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+  background: var(--surface);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.academic-table th {
+  background: #162d4e;
+  color: #ffffff;
+  font-weight: 700;
+  text-align: left;
+  padding: 9px 12px;
+  border-bottom: 2px solid #0e203a;
+}
+.academic-table td {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text);
+}
+.academic-table tr:nth-child(even) td { background: #faf8f3; }
+
+.self-audio-box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 10px 14px;
+  background: var(--emerald-bg);
+  border: 1px solid var(--emerald-border);
+  border-radius: 12px;
+  margin-top: 10px;
+}
+.honesty-note {
+  background: var(--amber-bg);
+  border: 1px solid #eed295;
+  color: #6b4308;
+  border-radius: 10px;
+  padding: 10px 14px;
+  font-size: 13px;
+  margin-top: 10px;
+}
+
+@media (max-width: 960px) {
+  .pair-grid, .match-grid { grid-template-columns: 1fr; }
+}

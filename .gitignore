@@ -13,3 +13,4 @@ data/
 .DS_Store
 Thumbs.db
 start_public_tunnel.bat
+*.zip

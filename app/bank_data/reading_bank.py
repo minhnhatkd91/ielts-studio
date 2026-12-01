@@ -526,12 +526,39 @@ _READINGS: list[dict[str, Any]] = [
 
 
 def build_reading_items() -> list[dict[str, Any]]:
-    return [
-        {
-            "seed_key": f"r-{idx:02d}",
-            "skill": "reading",
-            "subtype": entry["subtype"],
-            "payload": entry["payload"],
-        }
-        for idx, entry in enumerate(_READINGS, start=1)
-    ]
+    from app.bank_data.reading_endurance_bank import EXTENDED_READINGS
+
+    items: list[dict[str, Any]] = []
+    for idx, entry in enumerate(_READINGS, start=1):
+        payload = dict(entry["payload"])
+        words = len((payload.get("passage") or "").split())
+        q_count = len(payload.get("questions") or [])
+        payload.setdefault("level", "Level 1")
+        payload.setdefault("level_label", f"Level 1 · Nền tảng (~{words} từ · {q_count} câu)")
+        payload["word_count"] = words
+        items.append(
+            {
+                "seed_key": f"r-{idx:02d}",
+                "skill": "reading",
+                "subtype": entry["subtype"],
+                "payload": payload,
+            }
+        )
+
+    for entry in EXTENDED_READINGS:
+        payload = dict(entry["payload"])
+        words = len((payload.get("passage") or "").split())
+        q_count = len(payload.get("questions") or [])
+        lvl = payload.get("level", "Level 2")
+        tag = "Trung cấp" if lvl == "Level 2" else "Chuẩn thi IELTS"
+        payload["word_count"] = words
+        payload["level_label"] = f"{lvl} · {tag} (~{words} từ · {q_count} câu)"
+        items.append(
+            {
+                "seed_key": entry["seed_key"],
+                "skill": "reading",
+                "subtype": entry["subtype"],
+                "payload": payload,
+            }
+        )
+    return items
