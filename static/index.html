@@ -384,9 +384,12 @@
         </label>
         <div id="auth-error-box" class="drill-feedback wrong hidden"></div>
       </div>
-      <div class="modal-foot">
-        <button class="btn btn-ghost" onclick="closeModal('auth-modal')">Để sau</button>
-        <button class="btn btn-mint" id="btn-auth-submit">Đăng nhập</button>
+      <div class="modal-foot" style="justify-content:space-between;">
+        <button class="btn btn-sm btn-teal hidden" id="btn-local-admin-return" type="button">↩ Vào lại Chủ máy</button>
+        <div class="btn-group">
+          <button class="btn btn-ghost" onclick="closeModal('auth-modal')">Để sau</button>
+          <button class="btn btn-mint" id="btn-auth-submit">Đăng nhập</button>
+        </div>
       </div>
     </div>
   </div>
@@ -442,7 +445,7 @@
         <!-- STRICTLY ADMIN-ONLY SERVER CONFIG -->
         <div id="admin-ai-settings-section" class="hidden" style="display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--border);padding-top:12px;">
           <div class="eyebrow coral" style="margin:0;">QUẢN TRỊ VIÊN · CẤU HÌNH GEMINI API</div>
-          <label>Model Gemini (Khuyên dùng <strong>Gemini 3.5 Flash-Lite</strong> cho gói miễn phí):
+          <label><span>Model Gemini (Khuyên dùng <strong>Gemini 3.5 Flash-Lite</strong> cho gói miễn phí):</span>
             <select id="set-model"></select>
           </label>
           <label class="inline-check">
@@ -450,7 +453,7 @@
             <span>Bật tự soạn đề chạy ngầm (nên tắt nếu dùng gói miễn phí)</span>
           </label>
           <div id="admin-api-key-box">
-            <label>Gemini API Key (<a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">Google AI Studio ↗</a>):
+            <label><span>Gemini API Key (<a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">Google AI Studio ↗</a>):</span>
               <input type="password" id="set-api-key" placeholder="AIzaSy... (để trống nếu giữ nguyên key cũ)" />
               <small class="muted" id="set-key-hint"></small>
             </label>
@@ -524,6 +527,6 @@
   </div>
   <div id="toast" class="toast hidden"></div>
 
-  <script src="/static/app.js?v=8"></script>
+  <script src="/static/app.js?v=9"></script>
 </body>
 </html>

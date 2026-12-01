@@ -2388,6 +2388,8 @@ function openAuthModal(tab = "login", customHint = "") {
   const hint = document.getElementById("auth-hint");
   if (hint && customHint) hint.textContent = customHint;
   else if (hint) hint.textContent = "Mỗi tài khoản có tiến độ XP, 6 chặng, bộ thẻ Ôn tập, Sổ tay và lịch sử chấm bài hoàn toàn riêng biệt.";
+  const localBtn = document.getElementById("btn-local-admin-return");
+  if (localBtn) localBtn.classList.toggle("hidden", !!state.auth.publicMode);
   openModal("auth-modal");
   setTimeout(() => document.getElementById(tab === "register" ? "auth-name" : "auth-username")?.focus(), 40);
 }
@@ -2442,6 +2444,17 @@ async function submitAuthForm() {
 document.getElementById("open-auth-btn")?.addEventListener("click", () => openAuthModal("login"));
 document.getElementById("btn-auth-submit")?.addEventListener("click", submitAuthForm);
 document.getElementById("auth-password")?.addEventListener("keydown", (e) => { if (e.key === "Enter") submitAuthForm(); });
+document.getElementById("btn-local-admin-return")?.addEventListener("click", async () => {
+  try {
+    await api("/api/auth/local-admin", { method: "POST" });
+    closeModal("auth-modal");
+    state.curriculum = null;
+    await loadHome();
+    showToast("✓ Đã quay lại tài khoản Chủ máy (Admin)!");
+  } catch (err) {
+    showToast(err.message);
+  }
+});
 
 async function openSettingsModal() {
   if (!state.auth.authenticated) {

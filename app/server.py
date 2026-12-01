@@ -545,6 +545,18 @@ def api_auth_logout(request: Request, response: Response) -> dict[str, Any]:
     return {"ok": True}
 
 
+@app.post("/api/auth/local-admin")
+def api_auth_local_admin(request: Request, response: Response) -> dict[str, Any]:
+    """Quick return to local owner account #1; strictly forbidden in PUBLIC_MODE=1."""
+    if is_public_mode():
+        raise HTTPException(status_code=403, detail="Chỉ khả dụng ở chế độ máy cá nhân nội bộ.")
+    admin = get_user_by_id(1)
+    if not admin:
+        raise HTTPException(status_code=404, detail="Không tìm thấy tài khoản quản trị nội bộ.")
+    _set_session_cookie(response, request, 1)
+    return {"ok": True, "user": {"id": admin["id"], "username": admin["username"], "name": admin["name"], "is_admin": admin["is_admin"]}}
+
+
 @app.post("/api/auth/change-password")
 def api_auth_change_password(
     payload: ChangePasswordPayload,
