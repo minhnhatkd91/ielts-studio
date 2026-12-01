@@ -1069,13 +1069,13 @@ function renderFlashcardPlayerHtml() {
             <button class="btn btn-sm btn-ghost" onclick="toggleFcLang()">Đảo mặt (${fc.frontLang === "en" ? "Anh" : "Việt"})</button>
           </div>
         </div>
-        <div style="text-align:center;padding:18px 8px;">
+        <div style="text-align:center;padding:18px 8px;cursor:pointer;" onclick="flipFlashcard()" title="Bấm vào thẻ hoặc nhấn phím Space để lật">
           <div class="fc-term">${esc(showEn ? card.term : card.meaning_vi)}</div>
           ${showEn && card.ipa ? `<div class="fc-ipa">${esc(card.ipa)}</div>` : ""}
-          <p class="muted mt-md">Hãy thử nhớ nghĩa &amp; cách dùng rồi bấm <strong>Lật thẻ</strong> để tự gõ kiểm tra trí nhớ!</p>
+          <p class="muted mt-md">Hãy thử nhớ nghĩa &amp; cách dùng rồi nhấn <kbd class="kbd-key">Space</kbd> hoặc bấm <strong>Lật thẻ</strong> để kiểm tra!</p>
         </div>
         <div style="display:flex;justify-content:center;">
-          <button class="btn btn-mint btn-lg" onclick="flipFlashcard()">Lật thẻ &amp; Luyện gõ nhớ ↻</button>
+          <button class="btn btn-mint btn-lg" onclick="flipFlashcard()">Lật thẻ &amp; Luyện gõ nhớ ↻ <span style="opacity:.82;font-size:12px;margin-left:4px;">(Space)</span></button>
         </div>
       </div>
     `;
@@ -1086,7 +1086,7 @@ function renderFlashcardPlayerHtml() {
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
           <span class="eyebrow coral" style="margin:0;">NGHĨA · MẪU CÂU · GÕ NHỚ CHỦ ĐỘNG</span>
           <div class="btn-group">
-            <button class="btn btn-sm btn-ghost" onclick="flipFlashcard()">↩ Mặt trước</button>
+            <button class="btn btn-sm btn-ghost" onclick="flipFlashcard()">↩ Mặt trước (Space)</button>
             <button class="btn btn-sm btn-ghost" onclick="addCurrentCardToSrs()">+ Ôn tập</button>
           </div>
         </div>
@@ -1101,8 +1101,8 @@ function renderFlashcardPlayerHtml() {
         <div>
           <div class="fc-typing-row">
             <input type="text" id="fc-type-input" value="${esc(fc.typedValue || "")}"
-              placeholder="Gõ từ / cụm từ tiếng Anh rồi nhấn Enter..."
-              onkeydown="if(event.key==='Enter'){checkFcTyping();}" />
+              placeholder="Gõ từ / cụm từ tiếng Anh rồi nhấn Enter (Esc để thoát ô gõ)..."
+              onkeydown="if(event.key==='Enter'){checkFcTyping();}else if(event.key==='Escape'){this.blur();}" />
             <button class="btn btn-mint btn-sm" onclick="checkFcTyping()">Kiểm tra</button>
             <button class="btn btn-ghost btn-sm" onclick="giveFcHint()">Gợi ý</button>
             <button class="btn btn-teal btn-sm" onclick="revealFcAnswer()">Xem đáp án</button>
@@ -1142,15 +1142,17 @@ function renderFlashcardPlayerHtml() {
       </div>
       ${cardInner}
       <div class="fc-rate-bar">
-        <button class="btn btn-coral btn-lg" onclick="rateFlashcard('need_review')" ${canRate ? "" : "disabled"}>Cần ôn lại</button>
-        <button class="btn btn-mint btn-lg" onclick="rateFlashcard('remembered')" ${canRate ? "" : "disabled"}>✓ Đã nhớ (+10 XP)</button>
+        <button class="btn btn-coral btn-lg" onclick="rateFlashcard('need_review')" ${canRate ? "" : "disabled"}>Cần ôn lại (1)</button>
+        <button class="btn btn-mint btn-lg" onclick="rateFlashcard('remembered')" ${canRate ? "" : "disabled"}>✓ Đã nhớ +10 XP (2)</button>
       </div>
-      ${!canRate ? `<p class="muted" style="text-align:center;margin-top:8px;">Lật thẻ để tự kiểm tra trí nhớ trước khi chọn <strong>Cần ôn</strong> / <strong>Đã nhớ</strong>.</p>` : ""}
+      <p class="muted" style="text-align:center;margin-top:8px;font-size:12.5px;">
+        ⌨️ Phím tắt: <kbd class="kbd-key">Space</kbd> lật thẻ · <kbd class="kbd-key">←</kbd>/<kbd class="kbd-key">→</kbd> đổi thẻ · <kbd class="kbd-key">R</kbd> nghe · <kbd class="kbd-key">1</kbd> Cần ôn · <kbd class="kbd-key">2</kbd> Đã nhớ
+      </p>
     </div>
   `;
 }
 
-function rerenderActiveFcHost() {
+function rerenderActiveFcHost(focusTyping = false) {
   if (state.fc.source === "srs") {
     const mount = document.getElementById("srs-player-mount");
     if (mount) {
@@ -1167,9 +1169,51 @@ function rerenderActiveFcHost() {
   } else {
     renderVocabTopicTrack();
   }
-  const inp = document.getElementById("fc-type-input");
-  if (inp && state.fc.flipped && !state.fc.answered) inp.focus();
+  if (focusTyping) {
+    const inp = document.getElementById("fc-type-input");
+    if (inp && state.fc.flipped && !state.fc.answered) inp.focus();
+  }
 }
+
+function _isFlashcardPlayerActive() {
+  if (!state.fc.deck.length) return false;
+  if (document.querySelector(".modal:not(.hidden)")) return false;
+  if (state.view === "roadmap" && state.roadmapTrack === "vocab" && state.vocabMode === "cards") return true;
+  if (state.view === "review") {
+    const mount = document.getElementById("srs-player-mount");
+    if (mount && !mount.classList.contains("hidden")) return true;
+  }
+  return false;
+}
+
+document.addEventListener("keydown", (e) => {
+  if (!_isFlashcardPlayerActive()) return;
+  const tag = (document.activeElement?.tagName || "").toUpperCase();
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || document.activeElement?.isContentEditable) return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+  if (e.code === "Space" || e.key === " ") {
+    e.preventDefault();
+    if (document.activeElement && tag === "BUTTON") document.activeElement.blur();
+    flipFlashcard();
+  } else if (e.key === "ArrowRight") {
+    e.preventDefault();
+    moveFc(1);
+  } else if (e.key === "ArrowLeft") {
+    e.preventDefault();
+    moveFc(-1);
+  } else if (e.key === "r" || e.key === "R") {
+    e.preventDefault();
+    const card = state.fc.deck[state.fc.index];
+    if (card) speakWithBrowser(card.term, 0.9);
+  } else if (e.key === "1" && (state.fc.flipped || state.fc.answered)) {
+    e.preventDefault();
+    rateFlashcard("need_review");
+  } else if (e.key === "2" && (state.fc.flipped || state.fc.answered)) {
+    e.preventDefault();
+    rateFlashcard("remembered");
+  }
+});
 
 function flipFlashcard() {
   state.fc.flipped = !state.fc.flipped;
@@ -1205,7 +1249,7 @@ function checkFcTyping() {
     state.fc.answered = true;
     speakWithBrowser(card.term, 0.9);
   }
-  rerenderActiveFcHost();
+  rerenderActiveFcHost(!ok);
 }
 
 function giveFcHint() {
