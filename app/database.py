@@ -18,22 +18,125 @@ from app.config import (
     DB_PATH,
     get_admin_password,
     get_admin_username,
+    get_database_url,
     get_session_secret_env,
     round_ielts_band,
 )
 
 USERNAME_RE = re.compile(r"^[a-z0-9][a-z0-9._-]{2,23}$")
 PBKDF2_ITERATIONS = 200_000
+_PG_SERIAL_TABLES = ("users", "submissions", "vocab_items", "exercise_bank")
+
+
+def is_postgres() -> bool:
+    url = get_database_url()
+    return url.startswith("postgresql://")
+
+
+class _DualRow(dict):
+    """Dict row that also supports integer indexing (row[0]) just like sqlite3.Row."""
+
+    def __getitem__(self, key: Any) -> Any:
+        if isinstance(key, int):
+            return list(self.values())[key]
+        return super().__getitem__(key)
+
+
+def _translate_sql_for_pg(sql: str) -> tuple[str, bool]:
+    """Translate lightweight SQLite queries into PostgreSQL-compatible SQL."""
+    s = sql.strip()
+    if s.upper().startswith("INSERT OR IGNORE INTO "):
+        s = "INSERT INTO " + s[len("INSERT OR IGNORE INTO ") :]
+        if "ON CONFLICT" not in s.upper():
+            s = s.rstrip(";") + " ON CONFLICT DO NOTHING"
+    s = s.replace("?", "%s")
+    needs_returning = False
+    m = re.match(r"INSERT\s+INTO\s+([a-zA-Z_][a-zA-Z0-9_]*)\b", s, flags=re.IGNORECASE)
+    if m and m.group(1).lower() in _PG_SERIAL_TABLES and "RETURNING" not in s.upper():
+        s = s.rstrip(";") + " RETURNING id"
+        needs_returning = True
+    return s, needs_returning
+
+
+class _PgCompatCursor:
+    def __init__(self, pg_cur: Any, lastrowid: int | None = None) -> None:
+        self._cur = pg_cur
+        self.lastrowid = lastrowid
+        self.rowcount = pg_cur.rowcount
+
+    def fetchone(self) -> Any:
+        row = self._cur.fetchone()
+        return _DualRow(row) if isinstance(row, dict) else row
+
+    def fetchall(self) -> list[Any]:
+        rows = self._cur.fetchall()
+        return [_DualRow(r) if isinstance(r, dict) else r for r in rows]
+
+
+class _PgCompatConn:
+    """Thin PostgreSQL adapter matching the subset of sqlite3.Connection used in this module."""
+
+    def __init__(self, raw_conn: Any) -> None:
+        self._conn = raw_conn
+
+    def execute(self, sql: str, params: Any = ()) -> _PgCompatCursor:
+        pg_sql, needs_returning = _translate_sql_for_pg(sql)
+        cur = self._conn.cursor()
+        if params:
+            cur.execute(pg_sql, tuple(params))
+        else:
+            cur.execute(pg_sql)
+        last_id: int | None = None
+        if needs_returning:
+            row = cur.fetchone()
+            if row:
+                last_id = int(row["id"] if isinstance(row, dict) else row[0])
+        return _PgCompatCursor(cur, lastrowid=last_id)
+
+    def commit(self) -> None:
+        self._conn.commit()
+
+    def close(self) -> None:
+        self._conn.close()
 
 
 @contextlib.contextmanager
-def _connect() -> Iterator[sqlite3.Connection]:
+def _connect() -> Iterator[Any]:
+    if is_postgres():
+        import psycopg
+        from psycopg.rows import dict_row
+
+        raw = psycopg.connect(get_database_url(), row_factory=dict_row, connect_timeout=15)
+        conn = _PgCompatConn(raw)
+        try:
+            yield conn
+        except Exception:
+            try:
+                raw.rollback()
+            except Exception:
+                pass
+            raise
+        finally:
+            conn.close()
+        return
+
     conn = sqlite3.connect(str(DB_PATH), timeout=15.0)
     conn.row_factory = sqlite3.Row
     try:
         yield conn
     finally:
         conn.close()
+
+
+def _get_table_columns(conn: Any, table_name: str) -> set[str]:
+    if is_postgres():
+        rows = conn.execute(
+            "SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = ?",
+            (table_name,),
+        ).fetchall()
+        return {str(r["column_name"]) for r in rows}
+    rows = conn.execute(f"PRAGMA table_info({table_name})").fetchall()
+    return {str(r["name"]) for r in rows}
 
 
 # ------------------------------------------------------------------ Password & Session Secret Helpers
@@ -76,127 +179,216 @@ def _now_str() -> str:
     return datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
 
 
-def init_db() -> None:
-    """Create tables, enable WAL concurrency, and migrate legacy single-user DB seamlessly."""
-    with _connect() as conn:
-        conn.execute("PRAGMA journal_mode=WAL")
-        conn.execute("PRAGMA busy_timeout=10000")
-        conn.executescript(
-            """
-            CREATE TABLE IF NOT EXISTS user_profile (
-                id INTEGER PRIMARY KEY CHECK (id = 1),
-                name TEXT NOT NULL DEFAULT 'Học viên IELTS',
-                exam_type TEXT NOT NULL DEFAULT 'Academic',
-                target_band REAL NOT NULL DEFAULT 5.5,
-                placement_completed INTEGER NOT NULL DEFAULT 0,
-                overall_band REAL,
-                listening_band REAL,
-                reading_band REAL,
-                writing_band REAL,
-                speaking_band REAL,
-                diagnosis_summary TEXT NOT NULL DEFAULT '',
-                roadmap_json TEXT NOT NULL DEFAULT '[]',
-                streak_days INTEGER NOT NULL DEFAULT 0,
-                last_active_date TEXT
-            );
-
-            CREATE TABLE IF NOT EXISTS users (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                username TEXT NOT NULL UNIQUE,
-                password_hash TEXT NOT NULL,
-                is_admin INTEGER NOT NULL DEFAULT 0,
-                name TEXT NOT NULL DEFAULT 'Học viên IELTS',
-                exam_type TEXT NOT NULL DEFAULT 'Academic',
-                target_band REAL NOT NULL DEFAULT 5.5,
-                placement_completed INTEGER NOT NULL DEFAULT 0,
-                overall_band REAL,
-                listening_band REAL,
-                reading_band REAL,
-                writing_band REAL,
-                speaking_band REAL,
-                diagnosis_summary TEXT NOT NULL DEFAULT '',
-                roadmap_json TEXT NOT NULL DEFAULT '[]',
-                streak_days INTEGER NOT NULL DEFAULT 0,
-                last_active_date TEXT,
-                created_at TEXT NOT NULL
-            );
-
-            CREATE TABLE IF NOT EXISTS submissions (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                user_id INTEGER NOT NULL DEFAULT 1,
-                skill TEXT NOT NULL,
-                subtype TEXT NOT NULL DEFAULT '',
-                title TEXT NOT NULL,
-                prompt_json TEXT NOT NULL DEFAULT '{}',
-                user_answer TEXT NOT NULL DEFAULT '',
-                band_score REAL NOT NULL,
-                criteria_json TEXT NOT NULL DEFAULT '{}',
-                feedback_json TEXT NOT NULL DEFAULT '{}',
-                created_at TEXT NOT NULL
-            );
-
-            CREATE TABLE IF NOT EXISTS vocab_items (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                user_id INTEGER NOT NULL DEFAULT 1,
-                word TEXT NOT NULL,
-                ipa TEXT NOT NULL DEFAULT '',
-                meaning_vi TEXT NOT NULL DEFAULT '',
-                example TEXT NOT NULL DEFAULT '',
-                band_level TEXT NOT NULL DEFAULT '5.5',
-                source_skill TEXT NOT NULL DEFAULT 'General',
-                mastered INTEGER NOT NULL DEFAULT 0,
-                created_at TEXT NOT NULL,
-                pos_vi TEXT NOT NULL DEFAULT 'COLLOCATION',
-                usage_vi TEXT NOT NULL DEFAULT '',
-                examples_json TEXT NOT NULL DEFAULT '[]',
-                interval_days INTEGER NOT NULL DEFAULT 0,
-                repetitions INTEGER NOT NULL DEFAULT 0,
-                next_review_at TEXT
-            );
-
-            CREATE TABLE IF NOT EXISTS exercise_bank (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                skill TEXT NOT NULL,
-                subtype TEXT NOT NULL DEFAULT '',
-                title TEXT NOT NULL DEFAULT '',
-                topic TEXT NOT NULL DEFAULT '',
-                payload_json TEXT NOT NULL,
-                source TEXT NOT NULL DEFAULT 'ai',
-                seed_key TEXT,
-                times_served INTEGER NOT NULL DEFAULT 0,
-                last_served_at TEXT,
-                created_at TEXT NOT NULL
-            );
-            CREATE INDEX IF NOT EXISTS idx_bank_bucket ON exercise_bank (skill, subtype, times_served);
-
-            CREATE TABLE IF NOT EXISTS app_kv (
-                key TEXT PRIMARY KEY,
-                value TEXT NOT NULL
-            );
-
-            CREATE TABLE IF NOT EXISTS user_kv (
-                user_id INTEGER NOT NULL,
-                key TEXT NOT NULL,
-                value TEXT NOT NULL,
-                PRIMARY KEY (user_id, key)
-            );
-
-            CREATE TABLE IF NOT EXISTS ai_usage (
-                user_id INTEGER NOT NULL,
-                usage_date TEXT NOT NULL,
-                count INTEGER NOT NULL DEFAULT 0,
-                PRIMARY KEY (user_id, usage_date)
-            );
-            """
+def _init_postgres_schema(conn: _PgCompatConn) -> None:
+    statements = [
+        """
+        CREATE TABLE IF NOT EXISTS users (
+            id SERIAL PRIMARY KEY,
+            username TEXT NOT NULL UNIQUE,
+            password_hash TEXT NOT NULL,
+            is_admin INTEGER NOT NULL DEFAULT 0,
+            name TEXT NOT NULL DEFAULT 'Học viên IELTS',
+            exam_type TEXT NOT NULL DEFAULT 'Academic',
+            target_band DOUBLE PRECISION NOT NULL DEFAULT 5.5,
+            placement_completed INTEGER NOT NULL DEFAULT 0,
+            overall_band DOUBLE PRECISION,
+            listening_band DOUBLE PRECISION,
+            reading_band DOUBLE PRECISION,
+            writing_band DOUBLE PRECISION,
+            speaking_band DOUBLE PRECISION,
+            diagnosis_summary TEXT NOT NULL DEFAULT '',
+            roadmap_json TEXT NOT NULL DEFAULT '[]',
+            streak_days INTEGER NOT NULL DEFAULT 0,
+            last_active_date TEXT,
+            created_at TEXT NOT NULL
         )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS submissions (
+            id SERIAL PRIMARY KEY,
+            user_id INTEGER NOT NULL DEFAULT 1,
+            skill TEXT NOT NULL,
+            subtype TEXT NOT NULL DEFAULT '',
+            title TEXT NOT NULL,
+            prompt_json TEXT NOT NULL DEFAULT '{}',
+            user_answer TEXT NOT NULL DEFAULT '',
+            band_score DOUBLE PRECISION NOT NULL,
+            criteria_json TEXT NOT NULL DEFAULT '{}',
+            feedback_json TEXT NOT NULL DEFAULT '{}',
+            created_at TEXT NOT NULL
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS vocab_items (
+            id SERIAL PRIMARY KEY,
+            user_id INTEGER NOT NULL DEFAULT 1,
+            word TEXT NOT NULL,
+            ipa TEXT NOT NULL DEFAULT '',
+            meaning_vi TEXT NOT NULL DEFAULT '',
+            example TEXT NOT NULL DEFAULT '',
+            band_level TEXT NOT NULL DEFAULT '5.5',
+            source_skill TEXT NOT NULL DEFAULT 'General',
+            mastered INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL,
+            pos_vi TEXT NOT NULL DEFAULT 'COLLOCATION',
+            usage_vi TEXT NOT NULL DEFAULT '',
+            examples_json TEXT NOT NULL DEFAULT '[]',
+            interval_days INTEGER NOT NULL DEFAULT 0,
+            repetitions INTEGER NOT NULL DEFAULT 0,
+            next_review_at TEXT
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS exercise_bank (
+            id SERIAL PRIMARY KEY,
+            skill TEXT NOT NULL,
+            subtype TEXT NOT NULL DEFAULT '',
+            title TEXT NOT NULL DEFAULT '',
+            topic TEXT NOT NULL DEFAULT '',
+            payload_json TEXT NOT NULL,
+            source TEXT NOT NULL DEFAULT 'ai',
+            seed_key TEXT,
+            times_served INTEGER NOT NULL DEFAULT 0,
+            last_served_at TEXT,
+            created_at TEXT NOT NULL
+        )
+        """,
+        "CREATE INDEX IF NOT EXISTS idx_bank_bucket ON exercise_bank (skill, subtype, times_served)",
+        "CREATE INDEX IF NOT EXISTS idx_submissions_user ON submissions (user_id, id)",
+        "CREATE INDEX IF NOT EXISTS idx_vocab_user ON vocab_items (user_id, mastered, id)",
+        "CREATE TABLE IF NOT EXISTS app_kv (key TEXT PRIMARY KEY, value TEXT NOT NULL)",
+        "CREATE TABLE IF NOT EXISTS user_kv (user_id INTEGER NOT NULL, key TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (user_id, key))",
+        "CREATE TABLE IF NOT EXISTS ai_usage (user_id INTEGER NOT NULL, usage_date TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (user_id, usage_date))",
+    ]
+    for stmt in statements:
+        conn.execute(stmt)
+
+
+def init_db() -> None:
+    """Create tables (PostgreSQL when DATABASE_URL is set, otherwise SQLite) and migrate seamlessly."""
+    pg = is_postgres()
+    with _connect() as conn:
+        if pg:
+            _init_postgres_schema(conn)
+        else:
+            conn.execute("PRAGMA journal_mode=WAL")
+            conn.execute("PRAGMA busy_timeout=10000")
+            conn.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS user_profile (
+                    id INTEGER PRIMARY KEY CHECK (id = 1),
+                    name TEXT NOT NULL DEFAULT 'Học viên IELTS',
+                    exam_type TEXT NOT NULL DEFAULT 'Academic',
+                    target_band REAL NOT NULL DEFAULT 5.5,
+                    placement_completed INTEGER NOT NULL DEFAULT 0,
+                    overall_band REAL,
+                    listening_band REAL,
+                    reading_band REAL,
+                    writing_band REAL,
+                    speaking_band REAL,
+                    diagnosis_summary TEXT NOT NULL DEFAULT '',
+                    roadmap_json TEXT NOT NULL DEFAULT '[]',
+                    streak_days INTEGER NOT NULL DEFAULT 0,
+                    last_active_date TEXT
+                );
+
+                CREATE TABLE IF NOT EXISTS users (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    username TEXT NOT NULL UNIQUE,
+                    password_hash TEXT NOT NULL,
+                    is_admin INTEGER NOT NULL DEFAULT 0,
+                    name TEXT NOT NULL DEFAULT 'Học viên IELTS',
+                    exam_type TEXT NOT NULL DEFAULT 'Academic',
+                    target_band REAL NOT NULL DEFAULT 5.5,
+                    placement_completed INTEGER NOT NULL DEFAULT 0,
+                    overall_band REAL,
+                    listening_band REAL,
+                    reading_band REAL,
+                    writing_band REAL,
+                    speaking_band REAL,
+                    diagnosis_summary TEXT NOT NULL DEFAULT '',
+                    roadmap_json TEXT NOT NULL DEFAULT '[]',
+                    streak_days INTEGER NOT NULL DEFAULT 0,
+                    last_active_date TEXT,
+                    created_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS submissions (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id INTEGER NOT NULL DEFAULT 1,
+                    skill TEXT NOT NULL,
+                    subtype TEXT NOT NULL DEFAULT '',
+                    title TEXT NOT NULL,
+                    prompt_json TEXT NOT NULL DEFAULT '{}',
+                    user_answer TEXT NOT NULL DEFAULT '',
+                    band_score REAL NOT NULL,
+                    criteria_json TEXT NOT NULL DEFAULT '{}',
+                    feedback_json TEXT NOT NULL DEFAULT '{}',
+                    created_at TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS vocab_items (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id INTEGER NOT NULL DEFAULT 1,
+                    word TEXT NOT NULL,
+                    ipa TEXT NOT NULL DEFAULT '',
+                    meaning_vi TEXT NOT NULL DEFAULT '',
+                    example TEXT NOT NULL DEFAULT '',
+                    band_level TEXT NOT NULL DEFAULT '5.5',
+                    source_skill TEXT NOT NULL DEFAULT 'General',
+                    mastered INTEGER NOT NULL DEFAULT 0,
+                    created_at TEXT NOT NULL,
+                    pos_vi TEXT NOT NULL DEFAULT 'COLLOCATION',
+                    usage_vi TEXT NOT NULL DEFAULT '',
+                    examples_json TEXT NOT NULL DEFAULT '[]',
+                    interval_days INTEGER NOT NULL DEFAULT 0,
+                    repetitions INTEGER NOT NULL DEFAULT 0,
+                    next_review_at TEXT
+                );
+
+                CREATE TABLE IF NOT EXISTS exercise_bank (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    skill TEXT NOT NULL,
+                    subtype TEXT NOT NULL DEFAULT '',
+                    title TEXT NOT NULL DEFAULT '',
+                    topic TEXT NOT NULL DEFAULT '',
+                    payload_json TEXT NOT NULL,
+                    source TEXT NOT NULL DEFAULT 'ai',
+                    seed_key TEXT,
+                    times_served INTEGER NOT NULL DEFAULT 0,
+                    last_served_at TEXT,
+                    created_at TEXT NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS idx_bank_bucket ON exercise_bank (skill, subtype, times_served);
+
+                CREATE TABLE IF NOT EXISTS app_kv (
+                    key TEXT PRIMARY KEY,
+                    value TEXT NOT NULL
+                );
+
+                CREATE TABLE IF NOT EXISTS user_kv (
+                    user_id INTEGER NOT NULL,
+                    key TEXT NOT NULL,
+                    value TEXT NOT NULL,
+                    PRIMARY KEY (user_id, key)
+                );
+
+                CREATE TABLE IF NOT EXISTS ai_usage (
+                    user_id INTEGER NOT NULL,
+                    usage_date TEXT NOT NULL,
+                    count INTEGER NOT NULL DEFAULT 0,
+                    PRIMARY KEY (user_id, usage_date)
+                );
+                """
+            )
 
         # Ensure columns on older databases
-        sub_cols = {r["name"] for r in conn.execute("PRAGMA table_info(submissions)").fetchall()}
+        sub_cols = _get_table_columns(conn, "submissions")
         if "user_id" not in sub_cols:
             conn.execute("ALTER TABLE submissions ADD COLUMN user_id INTEGER NOT NULL DEFAULT 1")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_submissions_user ON submissions (user_id, id)")
 
-        voc_cols = {r["name"] for r in conn.execute("PRAGMA table_info(vocab_items)").fetchall()}
+        voc_cols = _get_table_columns(conn, "vocab_items")
         if "user_id" not in voc_cols:
             conn.execute("ALTER TABLE vocab_items ADD COLUMN user_id INTEGER NOT NULL DEFAULT 1")
         if "pos_vi" not in voc_cols:
@@ -218,7 +410,7 @@ def init_db() -> None:
         admin_username = get_admin_username()
         admin_pw_env = get_admin_password()
         if user_count == 0:
-            legacy = conn.execute("SELECT * FROM user_profile WHERE id = 1").fetchone()
+            legacy = None if pg else conn.execute("SELECT * FROM user_profile WHERE id = 1").fetchone()
             pw_hash = hash_password(admin_pw_env or secrets.token_urlsafe(24))
             now = _now_str()
             if legacy:
@@ -257,6 +449,10 @@ def init_db() -> None:
                     VALUES (1, ?, ?, 1, 'Chủ sở hữu IELTS Studio', 'Academic', 5.5, ?)
                     """,
                     (admin_username, pw_hash, now),
+                )
+            if pg:
+                conn.execute(
+                    "SELECT setval(pg_get_serial_sequence('users', 'id'), COALESCE((SELECT MAX(id) FROM users), 1), true)"
                 )
 
             # Copy legacy personal app_kv keys to user_kv(user_id=1)
@@ -1219,14 +1415,24 @@ def mark_foundation_done(item_id: str, done: bool = True, user_id: int = 1) -> l
     return ordered
 
 
-def apply_roadmap_55_if_empty(roadmap_55: list[dict[str, Any]], user_id: int = 1) -> None:
+def set_user_roadmap_preset(roadmap: list[dict[str, Any]], summary: str, user_id: int = 1) -> dict[str, Any]:
+    with _connect() as conn:
+        _touch_streak(conn, user_id)
+        conn.execute(
+            "UPDATE users SET diagnosis_summary = ?, roadmap_json = ? WHERE id = ?",
+            (summary, json.dumps(roadmap, ensure_ascii=False), user_id),
+        )
+        conn.commit()
+    return get_profile(user_id)
+
+
+def apply_roadmap_55_if_empty(roadmap_default: list[dict[str, Any]], user_id: int = 1) -> None:
     profile = get_profile(user_id)
     if not profile or profile.get("roadmap"):
         return
     summary = (
-        "Lộ trình chuẩn nền tảng B1 → IELTS 5.0–5.5+: Củng cố chắc các loại câu, "
-        "vá 3 lỗi ngữ pháp hay mất điểm nhất (Comma Splice, Hòa hợp Chủ–Vị, Verb Patterns) "
-        "và luyện chắc Listening/Reading Part 1–2 trong 6 tuần."
+        "Lộ trình Chắc nền 10 tuần (từ 3.5–4.0 → IELTS 5.0–5.5+): Học đều ~30 phút/ngày qua 16 bài Ngữ pháp ứng dụng, "
+        "280 thẻ Từ vựng & Paraphrase, 6 bài Phát âm IPA, 8 bài Kỹ năng làm bài rồi tăng tốc sức bền Level 1 → Level 3."
     )
     with _connect() as conn:
         conn.execute(
@@ -1237,7 +1443,7 @@ def apply_roadmap_55_if_empty(roadmap_55: list[dict[str, Any]], user_id: int = 1
                 roadmap_json = ?
             WHERE id = ?
             """,
-            (summary, json.dumps(roadmap_55, ensure_ascii=False), user_id),
+            (summary, json.dumps(roadmap_default, ensure_ascii=False), user_id),
         )
         conn.commit()
 
@@ -1256,7 +1462,7 @@ GROWTH_STAGES: list[dict[str, Any]] = [
 
 def _ensure_vocab_extra_columns() -> None:
     with _connect() as conn:
-        cols = {r["name"] for r in conn.execute("PRAGMA table_info(vocab_items)").fetchall()}
+        cols = _get_table_columns(conn, "vocab_items")
         if "user_id" not in cols:
             conn.execute("ALTER TABLE vocab_items ADD COLUMN user_id INTEGER NOT NULL DEFAULT 1")
         if "pos_vi" not in cols:

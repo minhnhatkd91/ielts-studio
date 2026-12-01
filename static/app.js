@@ -43,6 +43,8 @@ const state = {
   writingData: { taskType: "Task 2", title: "", prompt: "", tips: [], vocab: [], bankSource: "" },
   speakingData: null,
   lastUserAudioUrl: null,
+  lastUserAudioBlob: null,
+  lastUserAudioFilename: "speaking.webm",
   placementData: null,
   placementStep: 1,
   placementAnswers: { listening: {}, reading: {}, writing: "", speaking: "" },
@@ -358,6 +360,25 @@ async function onToggleRoadmap(taskId, done) {
     body: JSON.stringify({ task_id: taskId, done }),
   });
   renderHomeRoadmap(res.roadmap || []);
+}
+
+async function switchRoadmapPreset(preset) {
+  try {
+    const res = await api("/api/roadmap/preset", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ preset }),
+    });
+    renderHomeRoadmap(res.roadmap || []);
+    const diagEl = document.getElementById("home-diagnosis-box");
+    if (diagEl && res.diagnosis_summary) {
+      diagEl.innerHTML = `<strong>📋 Lộ trình hiện tại:</strong> ${esc(res.diagnosis_summary)}`;
+      diagEl.classList.remove("hidden");
+    }
+    showToast(preset === "6w" ? "⚡ Đã chuyển sang lộ trình Cấp tốc 6 tuần!" : "🌱 Đã chuyển sang lộ trình Chắc nền 10 tuần!");
+  } catch (err) {
+    showToast(err.message);
+  }
 }
 
 function renderBandChart(series, targetBand) {
@@ -1142,8 +1163,8 @@ function renderFlashcardPlayerHtml() {
       </div>
       ${cardInner}
       <div class="fc-rate-bar">
-        <button class="btn btn-coral btn-lg" onclick="rateFlashcard('need_review')" ${canRate ? "" : "disabled"}>Cần ôn lại (1)</button>
-        <button class="btn btn-mint btn-lg" onclick="rateFlashcard('remembered')" ${canRate ? "" : "disabled"}>✓ Đã nhớ +10 XP (2)</button>
+        <button class="btn btn-coral btn-lg" onclick="rateFlashcard('need_review')" ${canRate ? "" : "disabled"}>Cần ôn lại · Reset (1)</button>
+        <button class="btn btn-mint btn-lg" onclick="rateFlashcard('remembered')" ${canRate ? "" : "disabled"}>✓ Đã nhớ · SM-2 +10 XP (2)</button>
       </div>
       <p class="muted" style="text-align:center;margin-top:8px;font-size:12.5px;">
         ⌨️ <kbd class="kbd-key">Space</kbd> lật · <kbd class="kbd-key">←</kbd>/<kbd class="kbd-key">→</kbd> đổi thẻ · <kbd class="kbd-key">R</kbd> nghe · <kbd class="kbd-key">T</kbd> gõ · <kbd class="kbd-key">H</kbd> gợi ý · <kbd class="kbd-key">V</kbd> đáp án · <kbd class="kbd-key">1</kbd>/<kbd class="kbd-key">2</kbd> nhớ · <kbd class="kbd-key">?</kbd> xem tất cả
@@ -2385,6 +2406,108 @@ function renderActiveTool() {
   else renderHistoryTool();
 }
 
+function _parseNumCell(s) {
+  const cleaned = String(s || "").replace(/,/g, "").match(/-?\d+(?:\.\d+)?/);
+  return cleaned ? parseFloat(cleaned[0]) : null;
+}
+
+function _buildTask1SvgChart(headers, bodyRows) {
+  if (!headers || headers.length < 2 || !bodyRows || !bodyRows.length) return "";
+  const valCols = headers.slice(1);
+  const series = bodyRows.map((row) => ({
+    label: row[0] || "",
+    values: valCols.map((_, ci) => _parseNumCell(row[ci + 1])),
+  })).filter((s) => s.values.some((v) => v !== null));
+  if (!series.length) return "";
+
+  const allVals = series.flatMap((s) => s.values.filter((v) => v !== null));
+  const maxV = Math.max(...allVals, 1);
+  const niceMax = Math.ceil((maxV * 1.12) / (maxV > 50 ? 10 : (maxV > 10 ? 5 : 1))) * (maxV > 50 ? 10 : (maxV > 10 ? 5 : 1));
+  const palette = ["#162D4E", "#C53B32", "#D4891A", "#177245", "#2B6CB0", "#7C3AED"];
+  const isTimeSeries = valCols.length >= 2 && valCols.every((h) => /\b(19|20)\d{2}\b/.test(h) || /^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|q[1-4])/i.test(h));
+
+  const W = 560, H = 220, padL = 44, padR = 20, padT = 18, padB = 34;
+  const plotW = W - padL - padR;
+  const plotH = H - padT - padB;
+  const yOf = (v) => padT + plotH - (v / niceMax) * plotH;
+
+  const gridLines = [0, 0.25, 0.5, 0.75, 1].map((frac) => {
+    const val = Math.round(niceMax * frac * 10) / 10;
+    const y = yOf(val).toFixed(1);
+    return `<line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="#E4DED2" stroke-width="1"/>
+            <text x="${padL - 6}" y="${(Number(y) + 4).toFixed(1)}" text-anchor="end" fill="#647387" font-size="10.5">${val}</text>`;
+  }).join("");
+
+  let chartShapes = "";
+  let legendItems = [];
+
+  if (isTimeSeries) {
+    const xStep = valCols.length > 1 ? plotW / (valCols.length - 1) : 0;
+    const xLabels = valCols.map((h, i) => {
+      const x = (padL + i * xStep).toFixed(1);
+      return `<text x="${x}" y="${H - 10}" text-anchor="middle" fill="#162D4E" font-size="11" font-weight="700">${esc(h)}</text>`;
+    }).join("");
+
+    const lines = series.map((s, si) => {
+      const color = palette[si % palette.length];
+      legendItems.push({ label: s.label, color });
+      const pts = s.values.map((v, ci) => v === null ? null : { x: padL + ci * xStep, y: yOf(v), v }).filter(Boolean);
+      const poly = pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
+      const dots = pts.map((p) => `
+        <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="4" fill="${color}" stroke="#FFFFFF" stroke-width="1.5">
+          <title>${esc(s.label)}: ${p.v}</title>
+        </circle>
+        <text x="${p.x.toFixed(1)}" y="${(p.y - 7).toFixed(1)}" text-anchor="middle" fill="${color}" font-size="9.5" font-weight="700">${p.v}</text>
+      `).join("");
+      return `<polyline fill="none" stroke="${color}" stroke-width="2.6" stroke-linejoin="round" points="${poly}"/>${dots}`;
+    }).join("");
+    chartShapes = xLabels + lines;
+  } else {
+    const groupW = plotW / series.length;
+    const barGap = 4;
+    const innerW = Math.max(20, groupW * 0.72);
+    const barW = Math.max(8, Math.min(34, (innerW - barGap * (valCols.length - 1)) / valCols.length));
+    valCols.forEach((h, ci) => legendItems.push({ label: h, color: palette[ci % palette.length] }));
+
+    chartShapes = series.map((s, si) => {
+      const cx = padL + si * groupW + groupW / 2;
+      const totalBarsW = valCols.length * barW + (valCols.length - 1) * barGap;
+      const startX = cx - totalBarsW / 2;
+      const bars = s.values.map((v, ci) => {
+        if (v === null) return "";
+        const color = palette[ci % palette.length];
+        const x = startX + ci * (barW + barGap);
+        const y = yOf(v);
+        const bh = Math.max(2, padT + plotH - y);
+        return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" rx="3" fill="${color}">
+                  <title>${esc(s.label)} — ${esc(valCols[ci])}: ${v}</title>
+                </rect>
+                <text x="${(x + barW / 2).toFixed(1)}" y="${(y - 4).toFixed(1)}" text-anchor="middle" fill="${color}" font-size="9.5" font-weight="700">${v}</text>`;
+      }).join("");
+      const shortLbl = s.label.length > 16 ? s.label.slice(0, 15) + "…" : s.label;
+      return `${bars}<text x="${cx.toFixed(1)}" y="${H - 10}" text-anchor="middle" fill="#162D4E" font-size="10.5" font-weight="700">${esc(shortLbl)}</text>`;
+    }).join("");
+  }
+
+  const legendHtml = legendItems.map((it) =>
+    `<span style="display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--text-soft);"><span style="width:10px;height:10px;border-radius:3px;background:${it.color};display:inline-block;"></span>${esc(it.label)}</span>`
+  ).join("");
+
+  return `
+    <div style="margin-bottom:12px;background:#FFFFFF;border:1px solid var(--border);border-radius:10px;padding:12px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+        <div class="eyebrow coral" style="margin:0;">📈 BIỂU ĐỒ TRỰC QUAN (${isTimeSeries ? "BIỂU ĐỒ ĐƯỜNG" : "BIỂU ĐỒ CỘT SO SÁNH"})</div>
+        <div style="display:flex;flex-wrap:wrap;gap:10px;">${legendHtml}</div>
+      </div>
+      <svg viewBox="0 0 ${W} ${H}" style="width:100%;max-height:240px;display:block;">
+        ${gridLines}
+        <line x1="${padL}" y1="${padT + plotH}" x2="${W - padR}" y2="${padT + plotH}" stroke="#94A3B8" stroke-width="1.2"/>
+        ${chartShapes}
+      </svg>
+    </div>
+  `;
+}
+
 function renderMarkdownTablePreview(promptText) {
   const lines = String(promptText || "").split(/\r?\n/);
   const tableLines = [];
@@ -2404,9 +2527,11 @@ function renderMarkdownTablePreview(promptText) {
   const isSep = (r) => /^[\s|:-]+$/.test(r);
   const bodyRows = tableLines.slice(1).filter((r) => !isSep(r)).map(parseRow);
   if (!bodyRows.length) return "";
+  const svgChart = _buildTask1SvgChart(headers, bodyRows);
   return `
     <div class="data-table-wrap">
-      <div class="eyebrow mint" style="margin-bottom:8px;">📊 BẢNG SỐ LIỆU TASK 1 (HIỂN THỊ TRỰC QUAN)</div>
+      ${svgChart}
+      <div class="eyebrow mint" style="margin-bottom:8px;">📊 BẢNG SỐ LIỆU CHI TIẾT</div>
       <table class="academic-table">
         <thead><tr>${headers.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead>
         <tbody>${bodyRows.map((row) => `<tr>${row.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody>
@@ -2691,6 +2816,8 @@ async function fetchSpeakingTool(mode) {
     const data = await api("/api/speaking/generate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ part, mode }) });
     hideLoading();
     state.speakingData = data;
+    state.lastUserAudioBlob = null;
+    if (state.lastUserAudioUrl) { try { URL.revokeObjectURL(state.lastUserAudioUrl); } catch (_) {} state.lastUserAudioUrl = null; }
     renderSpeakingTool();
   } catch (err) {
     hideLoading();
@@ -2743,6 +2870,8 @@ async function toggleMicRec(boxId, btnId, dotId) {
       if (mime.includes("mp4") || mime.includes("m4a") || mime.includes("aac")) filename = "speaking.m4a";
       else if (mime.includes("ogg")) filename = "speaking.ogg";
       else if (mime.includes("wav")) filename = "speaking.wav";
+      state.lastUserAudioBlob = blob;
+      state.lastUserAudioFilename = filename;
       const fd = new FormData();
       fd.append("audio", blob, filename);
       try {
@@ -2768,14 +2897,28 @@ async function toggleMicRec(boxId, btnId, dotId) {
 async function submitSpeakingTool() {
   const sp = state.speakingData;
   const transcript = (document.getElementById("sp-answer-box")?.value || "").trim();
-  if (!sp || !transcript) { showToast("Hãy ghi âm hoặc nhập câu trả lời trước nhé!"); return; }
+  const hasBlob = !!state.lastUserAudioBlob;
+  if (!sp || (!transcript && !hasBlob)) { showToast("Hãy ghi âm hoặc nhập câu trả lời trước nhé!"); return; }
+  const promptSummary = `${sp.examiner_intro}\n${(sp.questions || []).join("\n")}`;
   try {
-    showLoading("🏆 Giám khảo đang chấm Speaking & thu âm mẫu Shadowing...");
-    const res = await api("/api/speaking/grade", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ part: sp.part, topic: sp.topic, prompt_summary: `${sp.examiner_intro}\n${(sp.questions || []).join("\n")}`, transcript }),
-    });
+    let res;
+    if (hasBlob) {
+      showLoading("🎙️ Giám khảo AI đang NGHE trực tiếp bản ghi âm của bạn để chấm phát âm & tạo mẫu Shadowing...");
+      const fd = new FormData();
+      fd.append("part", sp.part);
+      fd.append("topic", sp.topic || "");
+      fd.append("prompt_summary", promptSummary);
+      fd.append("transcript", transcript);
+      fd.append("audio", state.lastUserAudioBlob, state.lastUserAudioFilename || "speaking.webm");
+      res = await api("/api/speaking/grade-audio", { method: "POST", body: fd });
+    } else {
+      showLoading("🏆 Giám khảo đang chấm Speaking & thu âm mẫu Shadowing...");
+      res = await api("/api/speaking/grade", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ part: sp.part, topic: sp.topic, prompt_summary: promptSummary, transcript }),
+      });
+    }
     hideLoading();
     const c = res.criteria, cm = res.criteria_comments_vi;
     const rows = [
@@ -2799,7 +2942,7 @@ async function submitSpeakingTool() {
             </div>
           `).join("")}
         </div>
-        ${res.pronunciation_note_vi ? `<div class="honesty-note">ℹ️ ${esc(res.pronunciation_note_vi)}</div>` : ""}
+        ${res.pronunciation_note_vi ? `<div class="${res.graded_from_audio ? "self-audio-box" : "honesty-note"}">${esc(res.pronunciation_note_vi)}</div>` : ""}
         ${state.lastUserAudioUrl ? `<div class="self-audio-box"><strong>🎧 Nghe lại bản ghi âm của bạn để tự đối chiếu:</strong><audio controls src="${esc(state.lastUserAudioUrl)}"></audio></div>` : ""}
         <div class="mt-md">
           <h4>🌟 Mẫu trả lời nâng cấp · ${esc(res.upgraded_target_label || "Luyện Shadowing")}</h4>
@@ -3331,18 +3474,27 @@ async function openSettingsModal() {
 
   const adminBox = document.getElementById("admin-ai-settings-section");
   if (isAdmin) {
+    adminBox.innerHTML = `
+      <div class="eyebrow coral" style="margin:0;">QUẢN TRỊ VIÊN · CẤU HÌNH GEMINI API</div>
+      <label><span>Model Gemini (Khuyên dùng <strong>Gemini 3.5 Flash-Lite</strong> cho gói miễn phí):</span>
+        <select id="set-model">${(data.available_models || []).map((m) =>
+          `<option value="${esc(m.id)}" ${m.id === data.model ? "selected" : ""}>${esc(m.label)}</option>`
+        ).join("")}</select>
+      </label>
+      <label class="inline-check">
+        <input type="checkbox" id="set-prefetch-enabled" ${data.prefetch_enabled ? "checked" : ""} />
+        <span>Bật tự soạn đề chạy ngầm (nên tắt nếu dùng gói miễn phí)</span>
+      </label>
+      <div id="admin-api-key-box">
+        <label><span>Gemini API Key (<a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">Google AI Studio ↗</a>):</span>
+          <input type="password" id="set-api-key" placeholder="AIzaSy... (để trống nếu giữ nguyên key cũ)" ${!data.can_edit_api_key ? "disabled" : ""} />
+          <small class="muted" id="set-key-hint">${esc(data.has_api_key ? `Trạng thái: ${data.api_key_masked}` : "Chưa cấu hình API Key.")}</small>
+        </label>
+      </div>
+    `;
     adminBox.classList.remove("hidden");
-    document.getElementById("set-prefetch-enabled").checked = !!data.prefetch_enabled;
-    document.getElementById("set-model").innerHTML = (data.available_models || []).map((m) =>
-      `<option value="${esc(m.id)}" ${m.id === data.model ? "selected" : ""}>${esc(m.label)}</option>`
-    ).join("");
-    const keyInput = document.getElementById("set-api-key");
-    keyInput.value = "";
-    keyInput.disabled = !data.can_edit_api_key;
-    document.getElementById("set-key-hint").textContent = data.has_api_key
-      ? `Trạng thái: ${data.api_key_masked}`
-      : "Chưa cấu hình API Key.";
   } else {
+    adminBox.innerHTML = "";
     adminBox.classList.add("hidden");
   }
   openModal("settings-modal");

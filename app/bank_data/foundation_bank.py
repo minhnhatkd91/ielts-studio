@@ -350,6 +350,99 @@ DICTATION_EXERCISES: list[dict[str, Any]] = [
     {"id": "dic-15", "topic": "Học tập", "text": "Practising for thirty minutes a day is better than studying once a week.", "vi": "Luyện tập 30 phút mỗi ngày tốt hơn là chỉ học một lần mỗi tuần."},
 ]
 
+ROADMAP_10W: list[dict[str, Any]] = [
+    {
+        "week": "Tuần 1",
+        "focus": "Khởi động Nền câu & Nguyên âm IPA",
+        "tasks": [
+            {"id": "r10_w1_t1", "text": "Học Bài 01–02 Ngữ pháp (Từ loại & Mạo từ) + làm 8 bài viết câu", "done": False},
+            {"id": "r10_w1_t2", "text": "Học Chủ đề 01–02 Từ vựng (40 thẻ Education & Work) + Ghép Paraphrase", "done": False},
+            {"id": "r10_w1_t3", "text": "Học Bài 01 Phát âm IPA (Nguyên âm dài–ngắn) + 5 câu nghe số Part 1", "done": False},
+        ],
+    },
+    {
+        "week": "Tuần 2",
+        "focus": "6 Thì cốt lõi, SVA & Phụ âm khó",
+        "tasks": [
+            {"id": "r10_w2_t1", "text": "Học Bài 03–04 Ngữ pháp (6 Thì & Hòa hợp Chủ–Vị) + 10 câu Sửa lỗi sai", "done": False},
+            {"id": "r10_w2_t2", "text": "Học Chủ đề 03–04 Từ vựng (40 thẻ Tech & Environment) + ôn SM-2", "done": False},
+            {"id": "r10_w2_t3", "text": "Học Bài 02 Phát âm IPA (Phụ âm khó) + 5 câu nghe số điện thoại/mã Part 1", "done": False},
+        ],
+    },
+    {
+        "week": "Tuần 3",
+        "focus": "3 Loại câu, Verb Patterns & Âm cuối -s/-ed",
+        "tasks": [
+            {"id": "r10_w3_t1", "text": "Học Bài 05–06 Ngữ pháp (Trị Comma Splice & Verb Patterns) + 10 câu Sửa lỗi còn lại", "done": False},
+            {"id": "r10_w3_t2", "text": "Học Chủ đề 05–06 Từ vựng (40 thẻ Health & Cities) + 10 câu Collocation", "done": False},
+            {"id": "r10_w3_t3", "text": "Học Bài 03 Phát âm IPA (Âm cuối -s/-ed) + 5 câu nghe ngày tháng/giá tiền Part 1", "done": False},
+        ],
+    },
+    {
+        "week": "Tuần 4",
+        "focus": "Mệnh đề Quan hệ, Trạng ngữ & Trọng âm/Nối âm",
+        "tasks": [
+            {"id": "r10_w4_t1", "text": "Học Bài 07–08 Ngữ pháp (Mệnh đề Quan hệ & Trạng ngữ) + 8 bài viết/ghép câu", "done": False},
+            {"id": "r10_w4_t2", "text": "Học Chủ đề 07–08 Từ vựng (40 thẻ Travel & Society) + 10 câu Collocation còn lại", "done": False},
+            {"id": "r10_w4_t3", "text": "Học Bài 04–05 Phát âm (Trọng âm & Nối âm) + 5 câu đánh vần/bẫy tự sửa lời Part 1", "done": False},
+        ],
+    },
+    {
+        "week": "Tuần 5",
+        "focus": "Mệnh đề Danh ngữ, Modals & Chiến thuật Reading/Listening",
+        "tasks": [
+            {"id": "r10_w5_t1", "text": "Học Bài 09–10 Ngữ pháp (Mệnh đề Danh ngữ & Modals) + dịch 5 câu Việt→Anh", "done": False},
+            {"id": "r10_w5_t2", "text": "Học Bài 01–03 Kỹ năng làm bài (Skimming/Scanning, TFNG, Dự đoán Listening)", "done": False},
+            {"id": "r10_w5_t3", "text": "Làm 3 bài Reading Level 1 + 3 bài Listening Level 1 (Part 1–2) trong Kho đề", "done": False},
+        ],
+    },
+    {
+        "week": "Tuần 6",
+        "focus": "Bị động, So sánh Task 1 & Từ vựng Biểu đồ",
+        "tasks": [
+            {"id": "r10_w6_t1", "text": "Học Bài 11–12 Ngữ pháp (Bị động & Cấu trúc So sánh số liệu Task 1)", "done": False},
+            {"id": "r10_w6_t2", "text": "Học Chủ đề 09–10 & 13 Từ vựng (Media, Crime & 20 cụm Biểu đồ Task 1)", "done": False},
+            {"id": "r10_w6_t3", "text": "Học Bài 04–05 Kỹ năng làm bài (Overview & Body Task 1) + viết 1 bài Task 1 AI chấm", "done": False},
+        ],
+    },
+    {
+        "week": "Tuần 7",
+        "focus": "Điều kiện, Giới từ số liệu & Khung PEEL Task 2",
+        "tasks": [
+            {"id": "r10_w7_t1", "text": "Học Bài 13–14 Ngữ pháp (Câu điều kiện & Giới từ by/to/of/at) + dịch 5 câu tiếp theo", "done": False},
+            {"id": "r10_w7_t2", "text": "Học Chủ đề 11–12 & 14 Từ vựng (Government, Sport & 20 Từ nối Task 2)", "done": False},
+            {"id": "r10_w7_t3", "text": "Học Bài 06–07 Kỹ năng làm bài (Mở bài 2 câu & Thân bài PEEL Task 2) + viết 1 bài Task 2 AI chấm", "done": False},
+        ],
+    },
+    {
+        "week": "Tuần 8",
+        "focus": "Liên kết mạch văn, Speaking A.R.E & Sức bền Level 2",
+        "tasks": [
+            {"id": "r10_w8_t1", "text": "Học Bài 15–16 Ngữ pháp (Cohesion & Khung câu ăn điểm 5.5) + dịch 5 câu cuối", "done": False},
+            {"id": "r10_w8_t2", "text": "Học Bài 08 Kỹ năng Speaking (A.R.E Part 1 & Dàn ý 1 phút Part 2) + ghi âm 3 đề AI chấm", "done": False},
+            {"id": "r10_w8_t3", "text": "Chuyển lên làm đủ 3 bài Reading Level 2 (~400 từ / 8 câu) trong Kho đề", "done": False},
+        ],
+    },
+    {
+        "week": "Tuần 9",
+        "focus": "Luyện sức bền chuẩn thi Level 3 (Reading 13 câu & Listening 10 câu)",
+        "tasks": [
+            {"id": "r10_w9_t1", "text": "Làm 2 bài Reading Level 3 (~640 từ / 13 câu) bấm giờ 20 phút/bài", "done": False},
+            {"id": "r10_w9_t2", "text": "Làm 2 Part Listening Level 3 (10 câu/Part) và đối chiếu từng bẫy Distractor", "done": False},
+            {"id": "r10_w9_t3", "text": "Viết 1 bài Task 1 + 1 bài Task 2 bấm giờ đầy đủ để AI chấm & sửa từng câu", "done": False},
+        ],
+    },
+    {
+        "week": "Tuần 10",
+        "focus": "Tổng ôn SM-2 & Thi thử 4 kỹ năng chốt Band 5.0–5.5+",
+        "tasks": [
+            {"id": "r10_w10_t1", "text": "Hoàn thành bài Reading Level 3 và 2 Part Listening Level 3 còn lại", "done": False},
+            {"id": "r10_w10_t2", "text": "Ôn sạch 100% thẻ đến hạn trong Bộ thẻ SM-2 + luyện Shadowing 3 bài Speaking Part 1–2–3", "done": False},
+            {"id": "r10_w10_t3", "text": "Làm 1 bài Test đầu ra 4 kỹ năng tổng hợp trong Công cụ AI để đo điểm Band cuối khóa", "done": False},
+        ],
+    },
+]
+
 ROADMAP_55: list[dict[str, Any]] = [
     {
         "week": "Tuần 1",

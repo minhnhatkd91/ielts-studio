@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>IELTS Studio. — Học chắc từng chặng, chạm đích Band 5.5+</title>
-  <link rel="stylesheet" href="/static/styles.css?v=12" />
+  <link rel="stylesheet" href="/static/styles.css?v=14" />
 </head>
 <body>
   <!-- Sticky Top Navbar (5 clean destinations) -->
@@ -222,10 +222,14 @@
         <div class="card">
           <div class="card-head">
             <div>
-              <div class="eyebrow mint">KẾ HOẠCH CÁ NHÂN</div>
-              <h3>Lộ trình 6 tuần chạm đích 5.0–5.5</h3>
+              <div class="eyebrow mint">KẾ HOẠCH CÁ NHÂN · 2 TỐC ĐỘ</div>
+              <h3 id="home-roadmap-heading">Lộ trình Chắc nền 10 tuần (hoặc Cấp tốc 6 tuần)</h3>
             </div>
-            <button class="btn btn-sm btn-ghost" onclick="openAiTool('placement')">Test 4 kỹ năng</button>
+            <div class="btn-group">
+              <button class="btn btn-sm btn-mint" onclick="switchRoadmapPreset('10w')" title="Phù hợp người mới nền 3.5–4.0 (~30 phút/ngày)">🌱 10 tuần</button>
+              <button class="btn btn-sm btn-ghost" onclick="switchRoadmapPreset('6w')" title="Phù hợp nền 4.5+ muốn tăng tốc nhanh">⚡ 6 tuần</button>
+              <button class="btn btn-sm btn-teal" onclick="openAiTool('placement')">Test 4 kỹ năng</button>
+            </div>
           </div>
           <div id="home-diagnosis-box" class="card-amber hidden" style="margin-bottom:12px;font-size:13px;"></div>
           <div id="home-roadmap-list" style="max-height:340px;overflow-y:auto;"></div>
@@ -476,23 +480,8 @@
           </div>
         </details>
 
-        <!-- STRICTLY ADMIN-ONLY SERVER CONFIG -->
-        <div id="admin-ai-settings-section" class="hidden" style="display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--border);padding-top:12px;">
-          <div class="eyebrow coral" style="margin:0;">QUẢN TRỊ VIÊN · CẤU HÌNH GEMINI API</div>
-          <label><span>Model Gemini (Khuyên dùng <strong>Gemini 3.5 Flash-Lite</strong> cho gói miễn phí):</span>
-            <select id="set-model"></select>
-          </label>
-          <label class="inline-check">
-            <input type="checkbox" id="set-prefetch-enabled" />
-            <span>Bật tự soạn đề chạy ngầm (nên tắt nếu dùng gói miễn phí)</span>
-          </label>
-          <div id="admin-api-key-box">
-            <label><span>Gemini API Key (<a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">Google AI Studio ↗</a>):</span>
-              <input type="password" id="set-api-key" placeholder="AIzaSy... (để trống nếu giữ nguyên key cũ)" />
-              <small class="muted" id="set-key-hint"></small>
-            </label>
-          </div>
-        </div>
+        <!-- STRICTLY ADMIN-ONLY SERVER CONFIG (Rendered dynamically ONLY when API confirms is_admin=true) -->
+        <div id="admin-ai-settings-section" class="hidden" style="display:flex;flex-direction:column;gap:10px;border-top:1px solid var(--border);padding-top:12px;"></div>
       </div>
       <div class="modal-foot">
         <button class="btn btn-ghost" onclick="closeModal('settings-modal')">Hủy</button>
@@ -559,7 +548,7 @@
             <div class="shortcut-list">
               <div><kbd class="kbd-key">Space</kbd> <span>Lật thẻ (Mặt trước ↔ Mặt sau)</span></div>
               <div><kbd class="kbd-key">←</kbd> / <kbd class="kbd-key">→</kbd> <span>Chuyển thẻ Trước / Sau</span></div>
-              <div><kbd class="kbd-key">1</kbd> / <kbd class="kbd-key">2</kbd> <span>Đánh giá: Cần ôn lại / Đã nhớ (+10 XP)</span></div>
+              <div><kbd class="kbd-key">1</kbd> / <kbd class="kbd-key">2</kbd> <span>SM-2 2 mức: Cần ôn (reset hôm nay) / Đã nhớ (1→3→7→14→30 ngày)</span></div>
               <div><kbd class="kbd-key">R</kbd> <span>Nghe phát âm từ hiện tại</span></div>
               <div><kbd class="kbd-key">T</kbd> <span>Nhảy con trỏ vào ô Gõ nhớ chủ động</span></div>
               <div><kbd class="kbd-key">H</kbd> / <kbd class="kbd-key">V</kbd> <span>Gợi ý chữ cái / Xem đáp án (mặt sau)</span></div>
@@ -604,6 +593,6 @@
   </div>
   <div id="toast" class="toast hidden"></div>
 
-  <script src="/static/app.js?v=13"></script>
+  <script src="/static/app.js?v=14"></script>
 </body>
 </html>

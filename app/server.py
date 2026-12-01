@@ -19,6 +19,7 @@ from app.bank_data.foundation_bank import (
     COLLOCATION_EXERCISES,
     DICTATION_EXERCISES,
     ERROR_FIX_EXERCISES,
+    ROADMAP_10W,
     ROADMAP_55,
     TRANSLATE_EXERCISES,
 )
@@ -71,6 +72,7 @@ from app.database import (
     get_user_by_id,
     get_weekly_activity,
     init_db,
+    is_postgres,
     list_rich_vocab,
     mark_foundation_done,
     payload_has_audio,
@@ -83,6 +85,7 @@ from app.database import (
     set_card_memory,
     set_lesson_stars,
     set_prefetch_settings,
+    set_user_roadmap_preset,
     toggle_grammar_checklist,
     toggle_roadmap_task,
     toggle_vocab_mastered,
@@ -99,7 +102,7 @@ SESSION_TTL_SECONDS = 30 * 24 * 3600
 
 init_db()
 seed_bank_if_needed(SEED_ITEMS)
-apply_roadmap_55_if_empty(ROADMAP_55, user_id=1)
+apply_roadmap_55_if_empty(ROADMAP_10W, user_id=1)
 engine = IeltsGeminiEngine()
 bank_worker = BankWorker(engine)
 
@@ -271,6 +274,10 @@ class SettingsPayload(BaseModel):
 class RoadmapTogglePayload(BaseModel):
     task_id: str
     done: bool
+
+
+class RoadmapPresetPayload(BaseModel):
+    preset: str = "10w"  # "10w" | "6w"
 
 
 class PlacementGeneratePayload(BaseModel):
@@ -518,7 +525,7 @@ def api_auth_register(payload: RegisterPayload, request: Request, response: Resp
             display_name=payload.name,
             exam_type=payload.exam_type,
             target_band=payload.target_band,
-            default_roadmap=ROADMAP_55,
+            default_roadmap=ROADMAP_10W,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
@@ -613,6 +620,7 @@ def health_check() -> dict[str, Any]:
     return {
         "status": "ok",
         "public_mode": is_public_mode(),
+        "db_backend": "postgresql" if is_postgres() else "sqlite",
         "has_api_key": engine.has_api_key,
         "bank_total": bank_stats()["total"],
         "users_count": count_users(),
@@ -657,8 +665,8 @@ def api_dashboard(user: dict[str, Any] | None = Depends(get_optional_user)) -> d
                 "exam_type": "Academic",
                 "target_band": 5.5,
                 "streak_days": 0,
-                "diagnosis_summary": "Đăng nhập hoặc tạo tài khoản miễn phí để lưu tiến độ 6 tuần, XP, Sổ tay và chấm bài cùng AI!",
-                "roadmap": ROADMAP_55,
+                "diagnosis_summary": "Đăng nhập hoặc tạo tài khoản miễn phí để lưu tiến độ Chắc nền 10 tuần (hoặc Cấp tốc 6 tuần), XP, Sổ tay, lịch ôn SM-2 và chấm bài cùng AI!",
+                "roadmap": ROADMAP_10W,
             },
             "stats": {"total_exercises": 0, "vocab_total": 0, "vocab_mastered": 0, "vocab_due": 0, "by_skill": {}},
             "progress_series": [],
@@ -763,6 +771,24 @@ def api_save_settings(payload: SettingsPayload, user: dict[str, Any] = Depends(r
 def api_toggle_roadmap(payload: RoadmapTogglePayload, user: dict[str, Any] = Depends(require_user)) -> dict[str, Any]:
     roadmap = toggle_roadmap_task(payload.task_id, payload.done, user_id=user["id"])
     return {"roadmap": roadmap}
+
+
+@app.post("/api/roadmap/preset")
+def api_switch_roadmap_preset(payload: RoadmapPresetPayload, user: dict[str, Any] = Depends(require_user)) -> dict[str, Any]:
+    if payload.preset == "6w":
+        rm = ROADMAP_55
+        summary = (
+            "Lộ trình Cấp tốc 6 tuần (nền ~4.5 → 5.5+): Tập trung vá nhanh các lỗi câu/Collocation, "
+            "luyện dày Listening/Reading & Writing/Speaking có bấm giờ mỗi tuần."
+        )
+    else:
+        rm = ROADMAP_10W
+        summary = (
+            "Lộ trình Chắc nền 10 tuần (từ 3.5–4.0 → IELTS 5.0–5.5+): Học đều ~30 phút/ngày qua 16 bài Ngữ pháp ứng dụng, "
+            "280 thẻ Từ vựng & Paraphrase, 6 bài Phát âm IPA, 8 bài Kỹ năng làm bài rồi tăng tốc sức bền Level 1 → Level 3."
+        )
+    profile = set_user_roadmap_preset(rm, summary, user_id=user["id"])
+    return {"roadmap": profile.get("roadmap", []), "diagnosis_summary": profile.get("diagnosis_summary", "")}
 
 
 # ------------------------------------------------------------------ Question Bank API
@@ -1200,6 +1226,53 @@ def api_speaking_grade(
             title=f"{payload.part}: {payload.topic or 'IELTS Speaking'}",
             prompt_data={"part": payload.part, "prompt": payload.prompt_summary},
             user_answer=payload.transcript,
+            band_score=result["overall_band"],
+            criteria=result["criteria"],
+            feedback=result,
+            user_id=uid,
+        )
+        add_xp(35, user_id=uid)
+        return {**result, "submission_id": sub_id}
+    except Exception as exc:
+        _handle_gemini_error(exc)
+
+
+@app.post("/api/speaking/grade-audio")
+async def api_speaking_grade_audio(
+    part: str = Form("Part 1"),
+    topic: str = Form(""),
+    prompt_summary: str = Form(...),
+    transcript: str = Form(""),
+    audio: UploadFile | None = File(None),
+    user: dict[str, Any] = Depends(require_user),
+) -> dict[str, Any]:
+    audio_bytes: bytes | None = None
+    audio_mime: str | None = None
+    if audio is not None and audio.filename:
+        raw = await audio.read()
+        if raw and len(raw) > 100:
+            audio_bytes = raw
+            audio_mime = audio.content_type or "audio/webm"
+    if not transcript.strip() and not audio_bytes:
+        raise HTTPException(status_code=400, detail="Chưa có bản ghi âm hoặc nội dung câu trả lời Speaking để chấm điểm.")
+    _check_ai_access(user)
+    uid = user["id"]
+    profile = get_profile(uid)
+    try:
+        result = engine.grade_speaking(
+            part=part,
+            prompt_summary=prompt_summary,
+            transcript=transcript or "(Xem trực tiếp từ bản ghi âm đính kèm)",
+            target_band=float(profile.get("target_band") or 5.5),
+            audio_bytes=audio_bytes,
+            audio_mime=audio_mime,
+        )
+        sub_id = record_submission(
+            skill="speaking",
+            subtype=part,
+            title=f"{part}: {topic or 'IELTS Speaking'}",
+            prompt_data={"part": part, "prompt": prompt_summary, "graded_from_audio": result.get("graded_from_audio", False)},
+            user_answer=transcript or "(Audio recording)",
             band_score=result["overall_band"],
             criteria=result["criteria"],
             feedback=result,

@@ -59,6 +59,14 @@ def get_session_secret_env() -> str:
     return os.environ.get("SESSION_SECRET", "").strip()
 
 
+def get_database_url() -> str:
+    """Optional external PostgreSQL URL (Neon / Supabase / Render Postgres) for persistent Cloud storage."""
+    raw = os.environ.get("DATABASE_URL", "").strip()
+    if raw.startswith("postgres://"):
+        return "postgresql://" + raw[len("postgres://") :]
+    return raw
+
+
 def load_api_key() -> str:
     key = os.environ.get("GEMINI_API_KEY", "").strip()
     if key:

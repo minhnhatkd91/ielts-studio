@@ -1132,6 +1132,8 @@ class IeltsGeminiEngine:
         prompt_summary: str,
         transcript: str,
         target_band: float = 7.0,
+        audio_bytes: bytes | None = None,
+        audio_mime: str | None = None,
     ) -> dict[str, Any]:
         schema = {
             "type": "object",
@@ -1219,6 +1221,16 @@ class IeltsGeminiEngine:
                 f"Write a natural spoken Band {top_sp:.1f} upgraded_answer (conversational, idiomatic, NOT robotic essay English)."
             )
 
+        has_audio = bool(audio_bytes and len(audio_bytes) > 100)
+        if has_audio:
+            pron_instruction = (
+                "- REAL AUDIO ATTACHED: Listen directly to the attached audio recording! Grade pronunciation_naturalness and fluency_coherence from the ACTUAL spoken audio — explicitly point out dropped ending sounds (/s/, /z/, /t/, /d/, /ed/), mispronounced vowels/consonants, word stress errors, long pauses/hesitations, and flat intonation in criteria_comments_vi.pronunciation_naturalness."
+            )
+        else:
+            pron_instruction = (
+                "- IMPORTANT HONESTY NOTE on pronunciation_naturalness: You only see the transcribed text (not raw audio). Explicitly mention in criteria_comments_vi.pronunciation_naturalness that this is an estimate from transcript phrasing/word choice, and list 2-3 tricky words from their answer (ending sounds/stress) they should check when replaying their recording."
+            )
+
         prompt = (
             f"Evaluate this IELTS Speaking {part} response strictly by IELTS Speaking band descriptors.\n"
             f"Learner target band: {target_band}.\n"
@@ -1226,18 +1238,57 @@ class IeltsGeminiEngine:
             f"CANDIDATE TRANSCRIPT:\n{transcript}\n\n"
             "Instructions:\n"
             "- Score all 4 criteria in 0.5 steps realistically.\n"
-            "- IMPORTANT HONESTY NOTE on pronunciation_naturalness: You only see the transcribed text (not raw audio). Explicitly mention in criteria_comments_vi.pronunciation_naturalness that this is an estimate from transcript phrasing/word choice, and list 2-3 tricky words from their answer (ending sounds/stress) they should check when replaying their recording.\n"
+            f"{pron_instruction}\n"
             "- Explain strengths and exact fixes in Vietnamese.\n"
             "- Provide concrete corrections (original -> natural/accurate version -> explanation_vi).\n"
             f"- {sp_rewrite_instruction}\n"
             "- Suggest 4-5 high-value spoken vocab_suggestions."
         )
 
-        result = self._create_json(
-            prompt,
-            schema,
-            system_instruction="You are a certified IELTS Speaking Examiner who coaches Vietnamese learners.",
-        )
+        graded_from_audio = False
+        if has_audio and audio_bytes is not None:
+            raw_mime = (audio_mime or "audio/webm").split(";")[0].strip().lower()
+            mime_map = {
+                "audio/mp4": "audio/m4a",
+                "audio/x-m4a": "audio/m4a",
+                "audio/m4a": "audio/m4a",
+                "audio/aac": "audio/aac",
+                "audio/webm": "audio/webm",
+                "audio/ogg": "audio/ogg",
+                "audio/wav": "audio/wav",
+                "audio/x-wav": "audio/wav",
+                "audio/mpeg": "audio/mp3",
+                "audio/mp3": "audio/mp3",
+            }
+            clean_mime = mime_map.get(raw_mime, "audio/webm")
+            audio_payload: Any = [
+                {"type": "text", "text": prompt},
+                {
+                    "type": "audio",
+                    "data": base64.b64encode(audio_bytes).decode("ascii"),
+                    "mime_type": clean_mime,
+                },
+            ]
+            try:
+                result = self._create_json(
+                    audio_payload,
+                    schema,
+                    system_instruction="You are a certified IELTS Speaking Examiner listening directly to a Vietnamese candidate's recording and coaching them in Vietnamese.",
+                )
+                graded_from_audio = True
+            except Exception:
+                # Safe fallback to transcript-based evaluation if codec/audio size fails
+                result = self._create_json(
+                    prompt,
+                    schema,
+                    system_instruction="You are a certified IELTS Speaking Examiner who coaches Vietnamese learners.",
+                )
+        else:
+            result = self._create_json(
+                prompt,
+                schema,
+                system_instruction="You are a certified IELTS Speaking Examiner who coaches Vietnamese learners.",
+            )
 
         c = result["criteria"]
         for key in ("fluency_coherence", "lexical_resource", "grammatical_range", "pronunciation_naturalness"):
@@ -1253,9 +1304,11 @@ class IeltsGeminiEngine:
         )
         result["transcript"] = transcript
         result["upgraded_target_label"] = sp_rewrite_label
+        result["graded_from_audio"] = graded_from_audio
         result["pronunciation_note_vi"] = (
-            "Lưu ý minh bạch: AI chấm dựa trên bản chép chữ (transcript) từ giọng nói của bạn chứ không đo sóng âm trực tiếp. "
-            "Hãy bấm nghe lại bản ghi âm của chính mình và so với giọng mẫu Shadowing bên dưới để kiểm tra âm cuối & trọng âm!"
+            "🎙️ Đã chấm trực tiếp từ file ghi âm thật: AI đã nghe sóng âm giọng nói của bạn để bắt lỗi âm cuối (/s/, /ed/), trọng âm từ, ngập ngừng và ngữ điệu!"
+            if graded_from_audio
+            else "ℹ️ Lưu ý minh bạch: Lượt này AI chấm từ bản chữ bạn nhập (không có file ghi âm đính kèm). Hãy bấm 🎙️ Ghi âm trực tiếp qua micro để AI nghe và bắt lỗi phát âm thật nhé!"
         )
 
         # Synthesize model answer audio so user can shadow-practice!
