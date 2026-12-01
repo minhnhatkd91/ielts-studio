@@ -3067,7 +3067,9 @@ document.addEventListener("keydown", (e) => {
   // 2. Escape: exit input focus -> close open modal -> close notes drawer -> exit Zen
   if (e.key === "Escape") {
     if (typing) {
-      document.activeElement.blur();
+      e.preventDefault();
+      e.stopPropagation();
+      if (typeof document.activeElement?.blur === "function") document.activeElement.blur();
       return;
     }
     const openModals = document.querySelectorAll(".modal:not(.hidden)");
@@ -3122,7 +3124,7 @@ document.addEventListener("keydown", (e) => {
     toggleNotesDrawer().then(() => {
       const dr = document.getElementById("notes-drawer");
       if (dr && !dr.classList.contains("hidden")) {
-        document.getElementById("study-notes-textarea")?.focus();
+        setTimeout(() => document.getElementById("study-notes-textarea")?.focus(), 0);
       }
     });
     return;
@@ -3131,7 +3133,11 @@ document.addEventListener("keydown", (e) => {
     const searchId = state.view === "bank" ? "bank-search" : (state.view === "review" ? "review-search" : null);
     if (searchId) {
       const el = document.getElementById(searchId);
-      if (el) { e.preventDefault(); el.focus(); el.select(); return; }
+      if (el) {
+        e.preventDefault();
+        setTimeout(() => { el.focus(); el.select(); }, 0);
+        return;
+      }
     }
   }
 
@@ -3153,10 +3159,9 @@ document.addEventListener("keydown", (e) => {
       e.preventDefault();
       if (!state.fc.flipped) {
         state.fc.flipped = true;
-        rerenderActiveFcHost(true);
-      } else {
-        document.getElementById("fc-type-input")?.focus();
+        rerenderActiveFcHost(false);
       }
+      setTimeout(() => document.getElementById("fc-type-input")?.focus(), 0);
       return;
     }
     if (low === "h" && state.fc.flipped) { e.preventDefault(); giveFcHint(); return; }
@@ -3191,7 +3196,7 @@ document.addEventListener("keydown", (e) => {
       }
     }
   }
-});
+}, true);
 
 async function toggleNotesDrawer() {
   const dr = document.getElementById("notes-drawer");
