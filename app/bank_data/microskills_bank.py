@@ -1,8 +1,9 @@
-"""8 IELTS Scaffolding Micro-skills lessons bridging foundation knowledge to Band 5.0-5.5+ exam performance."""
+"""IELTS strategy lessons and introductory workshops."""
 
 from __future__ import annotations
 
 from typing import Any
+from .skill_workshops import build_workshops
 
 
 MICROSKILLS_LESSONS: list[dict[str, Any]] = [
@@ -359,3 +360,4 @@ MICROSKILLS_LESSONS: list[dict[str, Any]] = [
         ],
     },
 ]
+MICROSKILLS_LESSONS.extend(build_workshops())
