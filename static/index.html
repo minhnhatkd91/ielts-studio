@@ -4,22 +4,21 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>IELTS Studio. — Học chắc từng chặng, chạm đích Band 5.5+</title>
-  <link rel="stylesheet" href="/static/styles.css?v=14" />
+  <link rel="stylesheet" href="/static/styles.css?v=19" />
 </head>
 <body>
   <!-- Sticky Top Navbar (5 clean destinations) -->
   <header class="top-nav">
     <div class="nav-inner">
-      <div class="brand-link" onclick="switchView('home')">
+      <button class="brand-link" onclick="switchView('home')" aria-label="IELTS Studio, về trang chủ">
         <span class="brand-wordmark">IELTS Studio<span class="brand-dot">.</span></span>
-        <span class="brand-tag">LỘ TRÌNH 5.0 – 5.5+ CÁ NHÂN</span>
-      </div>
+      </button>
 
       <nav class="nav-links" aria-label="Điều hướng chính">
         <button class="nav-tab active" data-view="home">Trang chủ</button>
         <button class="nav-tab" data-view="roadmap">Lộ trình</button>
         <button class="nav-tab" data-view="review">Ôn tập <span class="nav-count" id="nav-review-count">0</span></button>
-        <button class="nav-tab" data-view="bank">Kho đề <span class="nav-count" id="nav-bank-count">196</span></button>
+        <button class="nav-tab" data-view="bank">Kho đề <span class="nav-count" id="nav-bank-count">203</span></button>
         <button class="nav-tab" data-view="tools">Công cụ AI</button>
       </nav>
 
@@ -38,54 +37,56 @@
     </div>
   </div>
 
+  <!-- Study utilities (Zen, Sổ tay & Phím tắt) -->
+  <div class="floating-tools">
+    <button class="float-pill" id="btn-zen-toggle" title="Chế độ tập trung không xao nhãng (Phím Z)">🧘 Tập trung</button>
+    <button class="float-pill" id="btn-notes-toggle" title="Mở sổ tay ghi chú cá nhân (Phím N)">📓 Sổ tay</button>
+    <button class="float-pill" id="btn-shortcuts-toggle" title="Xem toàn bộ phím tắt (Phím ?)">⌨️ Phím tắt</button>
+  </div>
+
   <main class="page-container">
     <!-- ==================== VIEW 1: TRANG CHỦ ==================== -->
     <section id="view-home" class="view-section active">
       <!-- Hero Banner -->
       <div class="card-teal hero-card">
         <div>
-          <div class="eyebrow mint">HỌC THEO LỘ TRÌNH · CHẮC MỐC IELTS 5.0–5.5+</div>
-          <h1 class="hero-title">Học theo từng chặng,<br/><span class="hl">nhớ sâu từng bài.</span></h1>
-          <p class="muted" style="max-width:540px;font-size:15px;color:#d5e2f2;">
-            Không nhảy cóc vào đề khó, không học lan man C1/C2. Xây chắc 16 chuyên đề Ngữ pháp ứng dụng, 280 thẻ Từ vựng &amp; Paraphrase, 6 bài Phát âm IPA, 8 bài Kỹ năng làm bài rồi luyện sức bền trên <span id="hero-bank-inline">196</span> đề 4 kỹ năng cùng Giám khảo AI.
-          </p>
+          <div class="eyebrow mint">TỰ HỌC IELTS · 4 KỸ NĂNG</div>
+          <h1 class="hero-title">Vững nền tảng,<br/><span class="hl">chinh phục IELTS 5.5</span></h1>
+          <p class="hero-intro">Tìm điểm bắt đầu, luyện từng dạng bài và ôn lại những câu bạn hay sai.</p>
+          <div class="btn-group">
+            <button class="btn btn-mint btn-lg" onclick="openAiTool('placement')">Kiểm tra trình độ →</button>
+            <button class="btn btn-teal btn-lg" onclick="openRoadmapTrack('grammar')">Vào lộ trình</button>
+            <button class="btn btn-teal btn-lg" onclick="openRoadmapTrack('vocab')">Học từ vựng</button>
+          </div>
           <div class="hero-kpi-row">
             <div class="hero-kpi">
-              <div class="hero-kpi-num" id="kpi-grammar">16 bài</div>
-              <div class="hero-kpi-label">Ngữ pháp · 144 quiz + 64 viết câu</div>
+              <div class="hero-kpi-num" id="kpi-grammar">26 bài</div>
+              <div class="hero-kpi-label">Ngữ pháp từ A1 đến B2</div>
             </div>
             <div class="hero-kpi">
-              <div class="hero-kpi-num" id="kpi-vocab">280 thẻ</div>
-              <div class="hero-kpi-label">14 chủ đề · Paraphrase &amp; SM-2</div>
+              <div class="hero-kpi-num" id="kpi-vocab">340 thẻ</div>
+              <div class="hero-kpi-label">Từ vựng theo 19 chủ đề</div>
             </div>
             <div class="hero-kpi">
-              <div class="hero-kpi-num" id="kpi-bank">196 đề</div>
-              <div class="hero-kpi-label">4 kỹ năng · Level 1 → Chuẩn thi</div>
+              <div class="hero-kpi-num" id="kpi-bank">203 bài</div>
+              <div class="hero-kpi-label">Luyện tập và kiểm tra</div>
             </div>
-          </div>
-          <div class="btn-group">
-            <button class="btn btn-mint btn-lg" onclick="openRoadmapTrack('grammar')">Bắt đầu Lộ trình ngay →</button>
-            <button class="btn btn-teal btn-lg" onclick="openRoadmapTrack('vocab')">Học thẻ Từ vựng</button>
           </div>
         </div>
-        <!-- Original Minimalist Study Illustration -->
         <div class="hero-art" aria-hidden="true">
-          <svg viewBox="0 0 280 220" width="260" height="205" fill="none">
-            <path d="M24 176 C 72 195, 198 168, 256 96" stroke="#F4C661" stroke-width="14" stroke-linecap="round" opacity="0.22"/>
-            <path d="M34 168 C 84 184, 194 156, 248 92" stroke="#F4C661" stroke-width="4" stroke-linecap="round"/>
-            <rect x="46" y="40" width="144" height="108" rx="16" fill="#FBF9F4" stroke="#D9D1C3" stroke-width="2"/>
-            <rect x="64" y="60" width="66" height="10" rx="5" fill="#162D4E"/>
-            <rect x="64" y="80" width="108" height="7" rx="3.5" fill="#CBD5E1"/>
-            <rect x="64" y="96" width="88" height="7" rx="3.5" fill="#CBD5E1"/>
-            <rect x="64" y="116" width="56" height="16" rx="8" fill="#FDF1F0" stroke="#C53B32" stroke-width="1.5"/>
-            <circle cx="206" cy="68" r="28" fill="#F4C661" stroke="#FFFFFF" stroke-width="2.5"/>
-            <path d="M196 68 L203 75 L218 60" stroke="#162D4E" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
-            <rect x="136" y="132" width="118" height="50" rx="14" fill="#FFFFFF" stroke="#E4DED2" stroke-width="1.5"/>
-            <text x="150" y="153" fill="#C53B32" font-size="10.5" font-weight="800" letter-spacing="0.06em">BAND GOAL</text>
-            <text x="150" y="172" fill="#162D4E" font-size="14.5" font-weight="800">5.5+ IELTS</text>
-          </svg>
+          <img src="/static/study-garden.png" width="900" height="675" alt="" fetchpriority="high">
         </div>
       </div>
+
+      <div class="study-shortcuts">
+        <button class="btn btn-ghost" onclick="startFoundation()">Bắt đầu từ căn bản</button>
+        <button class="btn btn-ghost" onclick="openRoadmapTrack('microskills')">Học theo dạng câu hỏi</button>
+        <button class="btn btn-ghost" onclick="openPracticeExam()">Luyện thi có đồng hồ</button>
+      </div>
+      <section id="weekly-plan" class="card" aria-label="Kế hoạch học theo tuần">
+        <div id="home-roadmap-list"></div>
+        <details id="home-diagnosis-box" class="hidden"><summary>Nhận xét từ bài đầu vào</summary><p></p></details>
+      </section>
 
       <!-- 6-Stage Growth & Weekly Activity Card -->
       <div class="card growth-card">
@@ -121,8 +122,8 @@
             <div style="display:flex;align-items:center;gap:12px;">
               <span class="num-badge mint">01</span>
               <div>
-                <h3>Ngữ pháp ứng dụng (3 Chặng)</h3>
-                <div class="muted" id="home-grammar-stat">16 bài · 144 câu + 64 bài viết câu</div>
+                <h3>Ngữ pháp theo trình độ</h3>
+                <div class="muted" id="home-grammar-stat">26 bài · 10 bài căn bản + 16 chuyên đề</div>
               </div>
             </div>
             <p class="muted">Từ loại, Mạo từ, 6 thì, SVA, Mệnh đề quan hệ/trạng ngữ/danh ngữ, Bị động, So sánh Task 1, Điều kiện &amp; Luyện viết/biến đổi câu.</p>
@@ -133,11 +134,11 @@
             <div style="display:flex;align-items:center;gap:12px;">
               <span class="num-badge coral">02</span>
               <div>
-                <h3>Từ vựng &amp; Paraphrase (14 chủ đề)</h3>
-                <div class="muted" id="home-vocab-stat">280 thẻ Active Recall · Task 1 &amp; 2</div>
+                <h3>Từ vựng &amp; Paraphrase (19 chủ đề)</h3>
+                <div class="muted" id="home-vocab-stat">340 thẻ Active Recall · Task 1 &amp; 2</div>
               </div>
             </div>
-            <p class="muted">Học 280 thẻ kèm Paraphrase, Word Family, game Ghép từ đồng nghĩa, bộ từ Biểu đồ Task 1 &amp; Từ nối Task 2, ôn nhắc lại theo chu kỳ SM-2.</p>
+            <p class="muted">Chọn A1–B2, tra từ theo nghĩa hoặc cách diễn đạt, luyện nghe viết và ôn lại bằng thẻ.</p>
             <span class="card-arrow">Học thẻ →</span>
           </div>
 
@@ -159,7 +160,7 @@
               <span class="num-badge mint">04</span>
               <div>
                 <h3>Kỹ năng làm bài cầm tay chỉ việc</h3>
-                <div class="muted" id="home-micro-stat">8 bài chiến thuật 4 kỹ năng</div>
+                <div class="muted" id="home-micro-stat">28 bài luyện theo kỹ năng</div>
               </div>
             </div>
             <p class="muted">Skimming/Scanning, TFNG, đoán chỗ trống Listening, viết Overview &amp; Body Task 1, Mở bài + đoạn PEEL Task 2, công thức A.R.E &amp; dàn ý 1 phút Speaking.</p>
@@ -170,7 +171,7 @@
             <div style="display:flex;align-items:center;gap:12px;">
               <span class="num-badge coral">05</span>
               <div>
-                <h3>Thực hành Nền 5.0–5.5</h3>
+                <h3>Luyện tập nền tảng 5.0–5.5</h3>
                 <div class="muted">70 bài sửa lỗi · collocation · dịch · nghe chép</div>
               </div>
             </div>
@@ -206,7 +207,7 @@
           </div>
 
           <div class="feature-card" onclick="switchView('bank')">
-            <div class="eyebrow amber">KHO <span id="home-bank-card-count">196</span> ĐỀ · 3 MỨC ĐỘ</div>
+            <div class="eyebrow amber">KHO <span id="home-bank-card-count">203</span> ĐỀ · 3 MỨC ĐỘ</div>
             <h3>Listening · Reading · Test 4 kỹ năng</h3>
             <p class="muted">Đủ Level 1 (nền tảng) đến Level 3 chuẩn thi (Reading ~640+ từ / 13 câu, Listening 10 câu/Part) kèm dẫn chứng paraphrase.</p>
             <div style="display:flex;justify-content:space-between;align-items:center;">
@@ -217,24 +218,7 @@
         </div>
       </div>
 
-      <!-- Personal 6-Week Roadmap + Band Chart -->
-      <div class="grid-2">
-        <div class="card">
-          <div class="card-head">
-            <div>
-              <div class="eyebrow mint">KẾ HOẠCH CÁ NHÂN · 2 TỐC ĐỘ</div>
-              <h3 id="home-roadmap-heading">Lộ trình Chắc nền 10 tuần (hoặc Cấp tốc 6 tuần)</h3>
-            </div>
-            <div class="btn-group">
-              <button class="btn btn-sm btn-mint" onclick="switchRoadmapPreset('10w')" title="Phù hợp người mới nền 3.5–4.0 (~30 phút/ngày)">🌱 10 tuần</button>
-              <button class="btn btn-sm btn-ghost" onclick="switchRoadmapPreset('6w')" title="Phù hợp nền 4.5+ muốn tăng tốc nhanh">⚡ 6 tuần</button>
-              <button class="btn btn-sm btn-teal" onclick="openAiTool('placement')">Test 4 kỹ năng</button>
-            </div>
-          </div>
-          <div id="home-diagnosis-box" class="card-amber hidden" style="margin-bottom:12px;font-size:13px;"></div>
-          <div id="home-roadmap-list" style="max-height:340px;overflow-y:auto;"></div>
-        </div>
-
+      <div>
         <div class="card">
           <div class="card-head">
             <div>
@@ -252,13 +236,14 @@
 
     <!-- ==================== VIEW 2: LỘ TRÌNH (2-COLUMN STUDIO) ==================== -->
     <section id="view-roadmap" class="view-section">
+      <div><button class="btn btn-ghost" onclick="showWeeklyPlan()">Xem kế hoạch theo tuần →</button></div>
       <div style="display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;">
         <div class="pill-tabs" id="roadmap-track-switcher">
-          <button class="pill-tab active" data-rtrack="grammar">📘 Ngữ pháp (16 bài)</button>
-          <button class="pill-tab" data-rtrack="vocab">🃏 Từ vựng &amp; Paraphrase (280 thẻ)</button>
+          <button class="pill-tab active" data-rtrack="grammar">📘 Ngữ pháp (26 bài)</button>
+          <button class="pill-tab" data-rtrack="vocab">🃏 Từ vựng &amp; Paraphrase (340 thẻ)</button>
           <button class="pill-tab" data-rtrack="pronunciation">🗣️ Phát âm &amp; IPA (6 bài)</button>
-          <button class="pill-tab" data-rtrack="microskills">🧭 Kỹ năng làm bài (8 bài)</button>
-          <button class="pill-tab" data-rtrack="drills">🔧 Thực hành Nền</button>
+          <button class="pill-tab" data-rtrack="microskills">🧭 Kỹ năng làm bài (28 bài)</button>
+          <button class="pill-tab" data-rtrack="drills">🔧 Luyện tập nền tảng</button>
         </div>
         <span class="status-pill mint" id="roadmap-xp-pill">0 XP</span>
       </div>
@@ -299,15 +284,20 @@
     <!-- ==================== VIEW 4: KHO ĐỀ (IELTS EXERCISES + 3 LEVELS + EXAM ROOM) ==================== -->
     <section id="view-bank" class="view-section">
       <div id="bank-browser-panel">
+        <div class="btn-group" style="margin-bottom:16px">
+          <button class="btn btn-mint" onclick="openPracticeExam()">Luyện thi có đồng hồ</button>
+          <button class="btn btn-ghost" onclick="showNewPractice()">Bài luyện dạng mới</button>
+        </div>
         <div class="card">
           <div class="card-head">
             <div>
               <div class="eyebrow amber">KHO ĐỀ TỨC THÌ · 3 MỨC ĐỘ SỨC BỀN</div>
-              <h2>Kho <span id="bank-total-heading">196</span> đề luyện thi IELTS 4 Kỹ năng</h2>
-              <p class="muted">Từ Level 1 (luyện nền ngắn) đến Level 2 (trung cấp ~400 từ / 8 câu) và Level 3 chuẩn thi (Reading ~640+ từ / 13 câu, Listening 10 câu/Part).</p>
+              <h2>Kho <span id="bank-total-heading">203</span> bài luyện và kiểm tra IELTS</h2>
+              <p id="bank-breakdown" class="muted"></p>
+              <p class="muted">Chọn kỹ năng và độ dài bài. Dùng “Bài luyện dạng mới” để luyện bản đồ, nối thông tin, đọc sơ đồ và viết báo cáo.</p>
             </div>
             <div class="btn-group">
-              <button class="btn btn-teal btn-sm" onclick="openAiTool('placement')">🎯 Làm Test đầu vào</button>
+              <button class="btn btn-teal btn-sm" onclick="openAiTool('placement')">🎯 Kiểm tra trình độ</button>
               <button class="btn btn-ghost btn-sm" id="btn-bank-add-modal">✨ AI soạn thêm đề</button>
             </div>
           </div>
@@ -321,15 +311,15 @@
               <button class="pill-tab" data-bskill="reading">📖 Reading</button>
               <button class="pill-tab" data-bskill="writing">✍️ Writing</button>
               <button class="pill-tab" data-bskill="speaking">🎙️ Speaking</button>
-              <button class="pill-tab" data-bskill="placement">🎯 Test đầu vào</button>
+              <button class="pill-tab" data-bskill="placement">🎯 Kiểm tra đầu vào</button>
             </div>
             <input type="text" id="bank-search" placeholder="🔍 Tìm chủ đề (VD: education, travel)..." style="min-width:250px;max-width:340px;margin-top:0;" />
           </div>
           <div id="bank-level-bar" class="pill-tabs mt-sm" style="display:flex;flex-wrap:wrap;">
             <button class="pill-tab active" data-blevel="all">Mọi độ dài / Level</button>
-            <button class="pill-tab" data-blevel="Level 1">Level 1 · Nền tảng (5–6 câu)</button>
-            <button class="pill-tab" data-blevel="Level 2">Level 2 · Trung cấp (8 câu · ~400 từ)</button>
-            <button class="pill-tab" data-blevel="Level 3">Level 3 · Chuẩn thi (10–13 câu · ~640+ từ)</button>
+            <button class="pill-tab" data-blevel="Level 1">Level 1 · Nền tảng</button>
+            <button class="pill-tab" data-blevel="Level 2">Level 2 · Trung cấp</button>
+            <button class="pill-tab" data-blevel="Level 3">Level 3 · Bài dài</button>
           </div>
           <div id="bank-items-list" class="mt-md"></div>
         </div>
@@ -345,20 +335,14 @@
         <button class="pill-tab active" data-tool="writing2">✍️ Chấm Writing Task 2</button>
         <button class="pill-tab" data-tool="writing1">📊 Chấm Writing Task 1</button>
         <button class="pill-tab" data-tool="speaking">🎙️ Phòng thi Speaking AI</button>
-        <button class="pill-tab" data-tool="placement">🎯 Test đầu vào 4 Kỹ năng</button>
+        <button class="pill-tab" data-tool="placement">🎯 Kiểm tra đầu vào 4 Kỹ năng</button>
         <button class="pill-tab" data-tool="tutor">💬 Gia sư AI 1-kèm-1</button>
         <button class="pill-tab" data-tool="history">🗂️ Lịch sử bài chấm</button>
       </div>
       <div id="tools-stage"></div>
     </section>
+    <section id="view-exam" class="view-section"></section>
   </main>
-
-  <!-- Floating Bottom-Left Study Utilities (Zen, Sổ tay & Phím tắt) -->
-  <div class="floating-tools">
-    <button class="float-pill" id="btn-zen-toggle" title="Chế độ tập trung không xao nhãng (Phím Z)">🧘 Zen</button>
-    <button class="float-pill" id="btn-notes-toggle" title="Mở sổ tay ghi chú cá nhân (Phím N)">📓 Sổ tay</button>
-    <button class="float-pill" id="btn-shortcuts-toggle" title="Xem toàn bộ phím tắt (Phím ?)">⌨️ Phím tắt</button>
-  </div>
 
   <!-- Slide-over Study Notes Drawer -->
   <aside id="notes-drawer" class="notes-drawer hidden">
@@ -561,7 +545,7 @@
               <div><kbd class="kbd-key">Alt+1</kbd> … <kbd class="kbd-key">Alt+5</kbd> <span>Chuyển nhanh 5 mục trên thanh menu</span></div>
               <div><kbd class="kbd-key">[</kbd> / <kbd class="kbd-key">]</kbd> <span>Chuyển Bài trước / Bài sau trong Lộ trình</span></div>
               <div><kbd class="kbd-key">1</kbd> / <kbd class="kbd-key">2</kbd> / <kbd class="kbd-key">3</kbd> <span>Đổi tab Lý thuyết · Trắc nghiệm · Viết câu (Ngữ pháp)</span></div>
-              <div><kbd class="kbd-key">Z</kbd> / <kbd class="kbd-key">N</kbd> <span>Bật/tắt chế độ Zen · Mở/đóng Sổ tay</span></div>
+              <div><kbd class="kbd-key">Z</kbd> / <kbd class="kbd-key">N</kbd> <span>Bật/tắt chế độ tập trung · Mở/đóng Sổ tay</span></div>
               <div><kbd class="kbd-key">/</kbd> <span>Nhảy nhanh vào ô Tìm kiếm (Kho đề / Ôn tập)</span></div>
               <div><kbd class="kbd-key">Space</kbd> <span>Phát / Tạm dừng Audio trong phòng Listening</span></div>
               <div><kbd class="kbd-key">Ctrl+Enter</kbd> <span>Nộp bài chấm ngay trong Writing / Speaking</span></div>
@@ -593,6 +577,10 @@
   </div>
   <div id="toast" class="toast hidden"></div>
 
-  <script src="/static/app.js?v=14"></script>
+  <script src="/static/learning-path.js?v=19"></script>
+  <script src="/static/writing-examples.js?v=19"></script>
+  <script src="/static/weekly-plan.js?v=19"></script>
+  <script src="/static/app.js?v=19"></script>
+  <script src="/static/practice-exam.js?v=19"></script>
 </body>
 </html>

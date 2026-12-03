@@ -7,11 +7,11 @@ const state = {
   dashboard: null,
   curriculum: null,
   roadmapTrack: "grammar", // grammar | vocab | pronunciation | microskills | drills
-  activeGrammarId: "gr-01",
+  activeGrammarId: "ms-29",
   grammarMode: "theory", // theory | quiz | production
   grammarTier: "all", // all | easy | medium | hard
   grammarQuizScore: {}, // { lessonId: { qIdx: bool } }
-  activeVocabTopicId: "vt-education",
+  activeVocabTopicId: "vt-daily-16",
   vocabMode: "cards", // cards | match | quiz | dictation
   paraphraseMatch: null,
   activePronId: "pr-01",
@@ -228,7 +228,7 @@ async function loadHome() {
     };
 
     document.getElementById("nav-target-pill").textContent = `Mục tiêu ${Number(p.target_band || 5.5).toFixed(1)}`;
-    const bankTotal = data.bank_stats?.total || 196;
+    const bankTotal = data.bank_stats?.total || 203;
     document.getElementById("nav-bank-count").textContent = bankTotal;
     const dueCount = data.stats?.vocab_due ?? Math.max(0, (data.stats?.vocab_total || 0) - (data.stats?.vocab_mastered || 0));
     document.getElementById("nav-review-count").textContent = dueCount;
@@ -258,8 +258,8 @@ async function loadHome() {
     const stripBtn = document.getElementById("alert-strip-btn");
     if (!isAuthed) {
       strip.classList.remove("hidden");
-      stripText.innerHTML = "👋 Bạn đang học ở chế độ <strong>Khách</strong>. Tạo tài khoản miễn phí trong 5 giây để lưu riêng XP, Sổ tay, bộ thẻ Ôn tập và dùng Giám khảo AI!";
-      stripBtn.textContent = "Đăng ký / Đăng nhập";
+      stripText.textContent = "Học thử ở chế độ khách. Đăng ký để lưu tiến độ và dùng AI.";
+      stripBtn.textContent = "Đăng ký";
       stripBtn.onclick = () => openAuthModal("register");
     } else if (isAdmin && !data.has_api_key) {
       strip.classList.remove("hidden");
@@ -275,14 +275,12 @@ async function loadHome() {
     const grTotal = c.grammar_lessons || 16;
     const grQ = c.grammar_questions || 144;
     const grProd = c.grammar_production || 64;
-    const vcTotal = c.vocab_cards || 280;
-    const vcTopics = c.vocab_topics || 14;
+    const vcTotal = c.vocab_cards || 340;
+    const vcTopics = c.vocab_topics || 19;
     const bkTotal = c.bank_total || bankTotal;
-    document.getElementById("kpi-grammar").textContent = `${grTotal} bài`;
+    document.getElementById("kpi-grammar").textContent = `${grTotal + 10} bài`;
     document.getElementById("kpi-vocab").textContent = `${vcTotal} thẻ`;
-    document.getElementById("kpi-bank").textContent = `${bkTotal} đề`;
-    const heroInline = document.getElementById("hero-bank-inline");
-    if (heroInline) heroInline.textContent = bkTotal;
+    document.getElementById("kpi-bank").textContent = `${bkTotal} bài`;
     const bankCardCnt = document.getElementById("home-bank-card-count");
     if (bankCardCnt) bankCardCnt.textContent = bkTotal;
     const bankHeading = document.getElementById("bank-total-heading");
@@ -309,7 +307,7 @@ async function loadHome() {
     const stars = data.lesson_stars || {};
     const grammarDone = Object.keys(stars).filter((k) => k.startsWith("gr-") && stars[k] > 0).length;
     const cardsRemembered = Object.values(data.card_memory || {}).filter((v) => v === "remembered").length;
-    document.getElementById("home-grammar-stat").textContent = `${grammarDone}/${grTotal} bài đạt sao · ${grQ} quiz + ${grProd} bài viết câu`;
+    document.getElementById("home-grammar-stat").textContent = `10 bài căn bản · ${grammarDone}/${grTotal} chuyên đề đạt sao · ${grQ} quiz + ${grProd} bài viết câu`;
     document.getElementById("home-vocab-stat").textContent = `${cardsRemembered}/${vcTotal} thẻ đã nhớ · ${vcTopics} chủ đề`;
 
     // Skill bands
@@ -318,14 +316,10 @@ async function loadHome() {
     document.getElementById("home-band-lr").textContent = `L: ${p.listening_band ? Number(p.listening_band).toFixed(1) : "—"} · R: ${p.reading_band ? Number(p.reading_band).toFixed(1) : "—"}`;
     document.getElementById("home-overall-pill").textContent = p.overall_band ? `Overall: Band ${Number(p.overall_band).toFixed(1)}` : "Overall: Chưa test";
 
-    // Diagnosis & 6-week roadmap
     const diagEl = document.getElementById("home-diagnosis-box");
-    if (p.diagnosis_summary) {
-      diagEl.innerHTML = `<strong>📋 Chẩn đoán của bạn:</strong> ${esc(p.diagnosis_summary)}`;
-      diagEl.classList.remove("hidden");
-    } else {
-      diagEl.classList.add("hidden");
-    }
+    const showDiagnosis = p.placement_completed && p.diagnosis_summary && planType(p.roadmap || []) === "personal";
+    diagEl.classList.toggle("hidden", !showDiagnosis);
+    diagEl.querySelector("p").textContent = showDiagnosis ? p.diagnosis_summary : "";
     renderHomeRoadmap(p.roadmap || []);
     renderBandChart(data.progress_series || [], Number(p.target_band || 5.5));
     renderRecentCompact(document.getElementById("home-recent-list"), data.recent_submissions || []);
@@ -334,51 +328,9 @@ async function loadHome() {
   }
 }
 
-function renderHomeRoadmap(roadmap) {
-  const el = document.getElementById("home-roadmap-list");
-  if (!roadmap.length) {
-    el.innerHTML = `<p class="muted">Làm Test đầu vào để tạo lộ trình cá nhân.</p>`;
-    return;
-  }
-  el.innerHTML = roadmap.map((wk) => `
-    <div class="roadmap-week">
-      <div class="roadmap-week-title">${esc(wk.week)} — ${esc(wk.focus)}</div>
-      ${(wk.tasks || []).map((t) => `
-        <label class="roadmap-task ${t.done ? "done" : ""}">
-          <input type="checkbox" ${t.done ? "checked" : ""} onchange="onToggleRoadmap('${esc(t.id)}', this.checked)" />
-          <span>${esc(t.text)}</span>
-        </label>
-      `).join("")}
-    </div>
-  `).join("");
-}
-
-async function onToggleRoadmap(taskId, done) {
-  const res = await api("/api/roadmap/toggle", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ task_id: taskId, done }),
-  });
-  renderHomeRoadmap(res.roadmap || []);
-}
-
-async function switchRoadmapPreset(preset) {
-  try {
-    const res = await api("/api/roadmap/preset", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ preset }),
-    });
-    renderHomeRoadmap(res.roadmap || []);
-    const diagEl = document.getElementById("home-diagnosis-box");
-    if (diagEl && res.diagnosis_summary) {
-      diagEl.innerHTML = `<strong>📋 Lộ trình hiện tại:</strong> ${esc(res.diagnosis_summary)}`;
-      diagEl.classList.remove("hidden");
-    }
-    showToast(preset === "6w" ? "⚡ Đã chuyển sang lộ trình Cấp tốc 6 tuần!" : "🌱 Đã chuyển sang lộ trình Chắc nền 10 tuần!");
-  } catch (err) {
-    showToast(err.message);
-  }
+function showWeeklyPlan() {
+  switchView("home");
+  document.getElementById("weekly-plan").scrollIntoView({block:"start"});
 }
 
 function renderBandChart(series, targetBand) {
@@ -471,34 +423,32 @@ document.querySelectorAll("#roadmap-track-switcher .pill-tab").forEach((btn) => 
 
 function renderGrammarTrack() {
   const cur = state.curriculum;
-  const lessons = cur.grammar_lessons || [];
+  const lessons = learningItems("grammar");
   const stars = cur.lesson_stars || {};
   const active = lessons.find((l) => l.id === state.activeGrammarId) || lessons[0];
   if (!active) return;
   state.activeGrammarId = active.id;
 
-  let lastStage = "";
-  const sidebarHtml = lessons.map((ls) => {
+  const sidebarHtml = lessons.map((ls,index) => {
     const st = stars[ls.id] || 0;
     const isAct = ls.id === active.id;
-    let stageHeader = "";
-    const stageName = ls.stage || "Chặng nền tảng";
-    if (stageName !== lastStage) {
-      lastStage = stageName;
-      stageHeader = `<div class="stage-divider">${esc(stageName)}</div>`;
-    }
+    const stageHeader = topicHeader(lessons,index);
     return `
       ${stageHeader}
       <button class="track-item ${isAct ? "active" : ""}" onclick="selectGrammarLesson('${esc(ls.id)}')">
-        <span class="num-badge ${st >= 3 ? "mint" : (st > 0 ? "amber" : "coral")}">${esc(ls.code)}</span>
+        <span class="num-badge ${st >= 3 ? "mint" : (st > 0 ? "amber" : "coral")}">${index + 1}</span>
         <div class="track-item-meta">
-          <div class="track-item-title">${esc(ls.short_title || ls.title)}</div>
-          <div class="track-item-sub"><span>${esc(ls.level)}</span>${starsHtml(st)}</div>
+          <div class="track-item-title">${esc(ls.short_title || ls.title.replace("Chặng 0 · ",""))}</div>
+          <div class="track-item-sub"><span>${ls.workshop ? "Bài căn bản" : esc(ls.level)}</span>${ls.workshop ? "" : starsHtml(st)}</div>
         </div>
       </button>
     `;
   }).join("");
 
+  if (active.workshop) {
+    renderMicroskillsTrack(active, sidebarHtml);
+    return;
+  }
   const curStars = stars[active.id] || 0;
   const prodCount = (active.production || []).length;
   let bodyHtml = "";
@@ -507,17 +457,18 @@ function renderGrammarTrack() {
   else bodyHtml = buildGrammarProductionHtml(active);
 
   document.getElementById("roadmap-content").innerHTML = `
+    ${levelPicker("grammar")}
     <div class="roadmap-layout">
       <aside class="track-sidebar">
-        <div class="eyebrow mint" style="padding:4px 8px;">NGỮ PHÁP ỨNG DỤNG (${lessons.length} BÀI · 3 CHẶNG)</div>
+        <div class="eyebrow mint" style="padding:4px 8px;">NGỮ PHÁP · ${lessons.length} BÀI</div>
         ${sidebarHtml}
       </aside>
       <div style="display:flex;flex-direction:column;gap:18px;">
         <div class="card">
           <div class="card-head" style="margin-bottom:10px;">
             <div>
-              <div class="eyebrow mint">${esc(active.stage || `BÀI ${active.code}`)} · ${esc(active.level)}</div>
-              <h2>${esc(active.code)}. ${esc(active.title)}</h2>
+              <div class="eyebrow mint">${esc(active.levelHint)} · ${esc(active.group)}</div>
+              <h2>${esc(active.title)}</h2>
               <p class="muted">${esc(active.goal_vi)}</p>
             </div>
             <div style="text-align:right;">
@@ -526,7 +477,7 @@ function renderGrammarTrack() {
             </div>
           </div>
           <div class="pill-tabs">
-            <button class="pill-tab ${state.grammarMode === "theory" ? "active" : ""}" onclick="setGrammarMode('theory')">📖 Lý thuyết (Bento)</button>
+            <button class="pill-tab ${state.grammarMode === "theory" ? "active" : ""}" onclick="setGrammarMode('theory')">📖 Kiến thức trọng tâm</button>
             <button class="pill-tab ${state.grammarMode === "quiz" ? "active" : ""}" onclick="setGrammarMode('quiz')">📝 Trắc nghiệm 3 mức (${(active.quiz || []).length} câu)</button>
             <button class="pill-tab ${state.grammarMode === "production" ? "active" : ""}" onclick="setGrammarMode('production')">✍️ Luyện viết &amp; Biến đổi câu (${prodCount} bài)</button>
           </div>
@@ -711,7 +662,7 @@ function checkLocalProduction(inputId, fbId, sampleEn, keywords, markId) {
   const enough = kws.length === 0 ? val.split(/\s+/).length >= 5 : hit.length >= Math.max(1, Math.ceil(kws.length * 0.5));
   document.getElementById(fbId).innerHTML = `
     <div class="drill-feedback ${enough ? "ok" : "wrong"}">
-      <strong>${enough ? "✅ Rất tốt! Bạn đã dùng đúng cấu trúc trọng tâm." : "🔎 Hãy đối chiếu lại các từ khóa trọng tâm bên dưới nhé!"}</strong>
+      <strong>${enough ? "Đã tìm thấy từ khóa. Hãy đối chiếu ngữ pháp và ý nghĩa với câu mẫu." : "🔎 Hãy đối chiếu lại các từ khóa trọng tâm bên dưới nhé!"}</strong>
       ${kws.length ? `<div class="muted mt-xs">Từ khóa mục tiêu khớp: <strong>${hit.length}/${kws.length}</strong> (${kws.map((k) => `<code>${esc(k)}</code>`).join(", ")})</div>` : ""}
       <div class="mt-xs">🌟 <strong>Câu mẫu tham khảo:</strong> ${esc(sampleEn)} <button class="btn btn-sm btn-ghost" style="margin-left:6px;" onclick="speakWithBrowser(${JSON.stringify(sampleEn).replaceAll('"', "&quot;")}, 0.92)">🔊</button></div>
     </div>
@@ -857,18 +808,19 @@ async function sendSentenceToReview(en, vi, source) {
 
 function renderVocabTopicTrack() {
   const cur = state.curriculum;
-  const topics = cur.vocab_topics || [];
+  const topics = learningItems("vocab");
   const mem = cur.card_memory || {};
   const active = topics.find((t) => t.id === state.activeVocabTopicId) || topics[0];
   if (!active) return;
   state.activeVocabTopicId = active.id;
 
-  const sidebarHtml = topics.map((tp) => {
+  const sidebarHtml = topics.map((tp,index) => {
     const remembered = (tp.cards || []).filter((c) => mem[c.id] === "remembered").length;
     const total = (tp.cards || []).length;
     return `
+      ${topicHeader(topics,index)}
       <button class="track-item ${tp.id === active.id ? "active" : ""}" onclick="selectVocabTopic('${esc(tp.id)}')">
-        <span class="num-badge ${esc(tp.accent || "mint")}">${esc(tp.code)}</span>
+        <span class="num-badge ${esc(tp.accent || "mint")}">${index + 1}</span>
         <div class="track-item-meta">
           <div class="track-item-title">${esc(tp.title)}</div>
           <div class="track-item-sub"><span>${esc(tp.subtitle)}</span><span style="color:var(--mint);">${remembered}/${total} nhớ</span></div>
@@ -888,6 +840,8 @@ function renderVocabTopicTrack() {
   let mainBody = "";
   if (state.vocabMode === "cards") {
     mainBody = renderFlashcardPlayerHtml();
+  } else if (state.vocabMode === "reverse") {
+    mainBody = paraphrasePractice(active);
   } else if (state.vocabMode === "match") {
     mainBody = renderParaphraseMatchHtml(active);
   } else if (state.vocabMode === "quiz") {
@@ -899,6 +853,7 @@ function renderVocabTopicTrack() {
   const totalCardsAll = topics.reduce((acc, tp) => acc + (tp.cards || []).length, 0);
 
   document.getElementById("roadmap-content").innerHTML = `
+    ${levelPicker("vocab")}
     <div class="roadmap-layout">
       <aside class="track-sidebar">
         <div class="eyebrow coral" style="padding:4px 8px;">${topics.length} CHỦ ĐỀ IELTS (${totalCardsAll} THẺ)</div>
@@ -908,7 +863,7 @@ function renderVocabTopicTrack() {
         <div class="card">
           <div class="card-head" style="margin-bottom:10px;">
             <div>
-              <div class="eyebrow ${esc(active.accent || "mint")}">CHỦ ĐỀ ${esc(active.code)} · ${esc(active.subtitle.toUpperCase())}</div>
+              <div class="eyebrow ${esc(active.accent || "mint")}">${esc(active.levelHint)} · ${esc(active.subtitle.toUpperCase())}</div>
               <h2>${esc(active.title)}</h2>
               <p class="muted">${esc(active.desc_vi)}</p>
             </div>
@@ -921,6 +876,7 @@ function renderVocabTopicTrack() {
               <button class="pill-tab ${state.vocabMode === "match" ? "active" : ""}" onclick="setVocabMode('match')">2. Ghép Paraphrase 🔄</button>
               <button class="pill-tab ${state.vocabMode === "quiz" ? "active" : ""}" onclick="setVocabMode('quiz')">3. Trắc nghiệm đục lỗ</button>
               <button class="pill-tab ${state.vocabMode === "dictation" ? "active" : ""}" onclick="setVocabMode('dictation')">4. Nghe viết</button>
+              <button class="pill-tab ${state.vocabMode === "reverse" ? "active" : ""}" onclick="setVocabMode('reverse')">5. Đoán từ qua diễn đạt</button>
             </div>
           </div>
         </div>
@@ -1163,8 +1119,8 @@ function renderFlashcardPlayerHtml() {
       </div>
       ${cardInner}
       <div class="fc-rate-bar">
-        <button class="btn btn-coral btn-lg" onclick="rateFlashcard('need_review')" ${canRate ? "" : "disabled"}>Cần ôn lại · Reset (1)</button>
-        <button class="btn btn-mint btn-lg" onclick="rateFlashcard('remembered')" ${canRate ? "" : "disabled"}>✓ Đã nhớ · SM-2 +10 XP (2)</button>
+        <button class="btn btn-coral btn-lg" onclick="rateFlashcard('need_review')" ${canRate ? "" : "disabled"}>Ôn lại (1)</button>
+        <button class="btn btn-mint btn-lg" onclick="rateFlashcard('remembered')" ${canRate ? "" : "disabled"}>Đã nhớ (2)</button>
       </div>
       <p class="muted" style="text-align:center;margin-top:8px;font-size:12.5px;">
         ⌨️ <kbd class="kbd-key">Space</kbd> lật · <kbd class="kbd-key">←</kbd>/<kbd class="kbd-key">→</kbd> đổi thẻ · <kbd class="kbd-key">R</kbd> nghe · <kbd class="kbd-key">T</kbd> gõ · <kbd class="kbd-key">H</kbd> gợi ý · <kbd class="kbd-key">V</kbd> đáp án · <kbd class="kbd-key">1</kbd>/<kbd class="kbd-key">2</kbd> nhớ · <kbd class="kbd-key">?</kbd> xem tất cả
@@ -1300,7 +1256,7 @@ async function rateFlashcard(status) {
       if (srsRes.item && status === "remembered") {
         toastMsg = `✓ Đã nhớ (+10 XP)! Hẹn ôn lại sau ${srsRes.item.interval_days} ngày (${srsRes.item.next_review_at}).`;
       } else {
-        toastMsg = "Đã đặt lịch ôn lại ngay hôm nay (reset chu kỳ SM-2).";
+        toastMsg = "Đã đặt lịch ôn lại ngay hôm nay (bắt đầu lại chu kỳ ôn).";
       }
     } else {
       const res = await api("/api/curriculum/card-memory", {
@@ -1595,13 +1551,19 @@ function revealPart1Drill(id) {
 
 // ---- 2B3. Micro-Skills Scaffolding Track (8 Lessons) ----
 
-function renderMicroskillsTrack() {
+function startFoundation() {
+  selectedLevel.grammar = "A1";
+  state.activeGrammarId = "ms-29";
+  openRoadmapTrack("grammar");
+}
+
+function renderMicroskillsTrack(foundation = null, grammarSidebar = "") {
   const cur = state.curriculum;
-  const lessons = cur.microskills_lessons || [];
+  const lessons = (cur.microskills_lessons || []).filter(item => item.skill !== "foundation");
   const doneSet = new Set(cur.done_ids || []);
-  const active = lessons.find((l) => l.id === state.activeMicroId) || lessons[0];
+  const active = foundation || lessons.find((l) => l.id === state.activeMicroId) || lessons[0];
   if (!active) return;
-  state.activeMicroId = active.id;
+  if (!foundation) state.activeMicroId = active.id;
 
   const badgeColor = (sk) => (sk === "reading" ? "coral" : (sk === "listening" ? "amber" : "mint"));
 
@@ -1617,20 +1579,21 @@ function renderMicroskillsTrack() {
 
   const cmp = active.comparison || {};
   document.getElementById("roadmap-content").innerHTML = `
+    ${foundation ? levelPicker("grammar") : ""}
     <div class="roadmap-layout">
       <aside class="track-sidebar">
-        <div class="eyebrow mint" style="padding:4px 8px;">KỸ NĂNG LÀM BÀI (${lessons.length} BÀI)</div>
-        ${sidebarHtml}
+        <div class="eyebrow mint" style="padding:4px 8px;">${foundation ? "NGỮ PHÁP" : `KỸ NĂNG LÀM BÀI (${lessons.length} BÀI)`}</div>
+        ${grammarSidebar || sidebarHtml}
       </aside>
       <div style="display:flex;flex-direction:column;gap:18px;">
         <div class="card">
-          <div class="eyebrow ${badgeColor(active.skill)}">CHIẾN THUẬT ${esc(active.skill_label.toUpperCase())} · BÀI ${esc(active.code)}</div>
-          <h2>${esc(active.title)}</h2>
+          <div class="eyebrow ${badgeColor(active.skill)}">${foundation ? "NGỮ PHÁP CĂN BẢN" : esc(active.skill_label.toUpperCase())}</div>
+          <h2>${esc(active.title.replace("Chặng 0 · ",""))}</h2>
           <p class="muted">${esc(active.subtitle)}</p>
-          <div class="card-amber mt-sm" style="font-size:13.5px;">🎯 <strong>Vì sao cần kỹ năng này trước khi làm đề:</strong> ${esc(active.why_vi)}</div>
+          ${active.workshop ? "" : `<div class="card-amber mt-sm" style="font-size:13.5px;">🎯 <strong>Vì sao cần kỹ năng này trước khi làm đề:</strong> ${esc(active.why_vi)}</div>`}
         </div>
 
-        <div class="card">
+        ${active.workshop ? "" : `<div class="card">
           <div class="eyebrow mint">QUY TRÌNH 4 BƯỚC CẦM TAY CHỈ VIỆC</div>
           <div class="bento-2 mt-sm">
             ${(active.steps || []).map((st) => `
@@ -1655,7 +1618,7 @@ function renderMicroskillsTrack() {
             </div>
           </div>
           <div class="muted mt-sm">💡 <strong>Điểm khác biệt ăn tiền:</strong> ${esc(cmp.why_better_vi || "")}</div>
-        </div>
+        </div>`}
 
         <div class="card">
           <div class="eyebrow">KIỂM TRA HIỂU CHIẾN THUẬT (${(active.quiz || []).length} CÂU)</div>
@@ -1908,7 +1871,7 @@ async function loadReviewHub() {
     state.reviewItems = data.items || [];
     const due = state.reviewItems.filter((x) => x.is_due ?? !x.mastered).length;
     document.getElementById("nav-review-count").textContent = due;
-    document.getElementById("review-subtitle").textContent = `${state.reviewItems.length} thẻ tổng cộng · ${due} thẻ đến hạn ôn hôm nay (chu kỳ SM-2: 1 → 3 → 7 → 14 → 30 ngày).`;
+    document.getElementById("review-subtitle").textContent = `${state.reviewItems.length} thẻ tổng cộng · ${due} thẻ đến hạn ôn hôm nay (lịch ôn: 1 → 3 → 7 → 14 → 30 ngày).`;
     renderReviewList();
   } catch (err) {
     showToast(err.message);
@@ -1932,7 +1895,7 @@ function renderReviewList() {
         <p class="muted" style="max-width:480px;margin:8px auto 16px auto;">
           Trong lúc học Ngữ pháp hoặc Từ vựng, hãy bấm <strong>"+ Ôn tập"</strong> để gom thẻ vào đây, hoặc bấm <strong>"+ Tạo thẻ mới"</strong> / <strong>"📋 Dán hàng loạt"</strong> từ Word/Excel.
         </p>
-        <button class="btn btn-mint" onclick="openRoadmapTrack('vocab')">Đi tới 280 thẻ Từ vựng →</button>
+        <button class="btn btn-mint" onclick="openRoadmapTrack('vocab')">Đi tới bộ thẻ Từ vựng →</button>
       </div>
     `;
     return;
@@ -2067,6 +2030,10 @@ async function loadBank() {
     const bankHead = document.getElementById("bank-total-heading");
     if (bankHead) bankHead.textContent = state.bankStats.total;
 
+    const placementCount = state.bankStats.by_skill?.placement?.total ?? state.bankItems.filter(item => item.skill === "placement").length;
+    document.getElementById("bank-breakdown").textContent =
+      `${state.bankStats.total - placementCount} bài luyện theo kỹ năng và ${placementCount} bài kiểm tra đầu vào.`;
+
     const tiles = [
       ["listening", "🎧 Listening", "mint"],
       ["reading", "📖 Reading", "coral"],
@@ -2101,11 +2068,21 @@ function setBankLevelFilter(lvl) {
   renderBankList();
 }
 
+function showNewPractice() {
+  document.getElementById("bank-search").value = "";
+  setBankLevelFilter("all");
+  setBankFilter("all");
+  document.getElementById("bank-search").value = "bài mới";
+  renderBankList();
+  document.getElementById("bank-items-list").scrollIntoView();
+}
+
 function renderBankList() {
   const q = (document.getElementById("bank-search")?.value || "").trim().toLowerCase();
   const list = state.bankItems.filter((it) => {
     if (state.bankFilter !== "all" && it.skill !== state.bankFilter) return false;
     if (state.bankLevelFilter !== "all" && (it.level || "") !== state.bankLevelFilter) return false;
+    if (q === "bài mới") return it.new_formats;
     if (q && !it.title.toLowerCase().includes(q) && !(it.subtype || "").toLowerCase().includes(q) && !(it.topic || "").toLowerCase().includes(q)) return false;
     return true;
   });
@@ -2202,6 +2179,20 @@ async function openExamFromBank(bankId, skill) {
   }
 }
 
+function exerciseDiagram(ex) {
+  return ex.diagram ? `<pre class="exercise-diagram">${esc(ex.diagram)}</pre>` : "";
+}
+
+function listeningReview(ex, index) {
+  const turn = ex.questions[index]?.replay_turn;
+  if (!Number.isInteger(turn)) return "";
+  const start = Math.max(0, turn - 1);
+  const lines = ex.dialogue.slice(start, turn + 1);
+  return `<details><summary>Nghe lại và xem lời thoại</summary>
+    ${lines.map(line => `<p>${esc(line.speaker)} — ${esc(line.text)}</p>`).join("")}
+    <button class="btn btn-ghost" onclick="speakDialogueWithBrowser(state.activeListening.dialogue.slice(${start}, ${turn + 1}))">Nghe đoạn này bằng giọng máy</button></details>`;
+}
+
 function renderListeningRoom(ex) {
   state.activeListening = ex;
   const room = document.getElementById("exam-room-panel");
@@ -2224,19 +2215,20 @@ function renderListeningRoom(ex) {
         </div>
         <span class="status-pill ${ex.level === "Level 3" ? "coral" : "mint"}">${esc(ex.level_label || `${ex.questions.length} câu · ${ex.part}`)}</span>
       </div>
+      ${exerciseDiagram(ex)}
       <div class="audio-bar" id="ls-audio-bar">${audioHtml}</div>
       ${ex.questions.map((q, i) => `
         <div class="question-card">
           <div class="q-title">Câu ${i + 1} (${esc(q.qtype)}): ${esc(q.question)}</div>
           ${q.options?.length
-            ? q.options.map((opt) => `<label class="option-label"><input type="radio" name="lsq_${esc(q.id)}" value="${esc(opt)}" /><span>${esc(opt)}</span></label>`).join("")
+            ? q.options.map((opt) => `<label class="option-label"><input type="${q.qtype === 'Multiple Answer' ? 'checkbox' : 'radio'}" name="lsq_${esc(q.id)}" value="${esc(opt)}" /><span>${esc(opt)}</span></label>`).join("")
             : `<input type="text" id="lst_${esc(q.id)}" placeholder="Điền tối đa 2 từ / số..." />`}
         </div>
       `).join("")}
       <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:14px;">
         <details>
           <summary class="muted clickable">👀 Xem Transcript (mở sau khi làm xong)</summary>
-          <div class="passage-box mt-sm" style="max-height:220px;">${(ex.dialogue || []).map((t) => `<strong>${esc(t.speaker)}:</strong> ${esc(t.text)}`).join("\n\n")}</div>
+          <div class="passage-box mt-sm" style="max-height:220px;">${(ex.dialogue || []).map((t,index) => `<button class="btn btn-sm btn-ghost" onclick="speakDialogueWithBrowser([state.activeListening.dialogue[${index}]])">Nghe và nói theo</button> <strong>${esc(t.speaker)}:</strong> ${esc(t.text)}`).join("\n\n")}</div>
         </details>
         <button class="btn btn-mint btn-lg" onclick="submitListeningRoom()">🏆 Nộp bài &amp; Xem giải thích</button>
       </div>
@@ -2266,7 +2258,7 @@ async function submitListeningRoom() {
   const ex = state.activeListening;
   const answers = {};
   ex.questions.forEach((q) => {
-    if (q.options?.length) answers[q.id] = document.querySelector(`input[name="lsq_${q.id}"]:checked`)?.value || "";
+    if (q.options?.length) answers[q.id] = Array.from(document.querySelectorAll(`input[name="lsq_${q.id}"]:checked`), input => input.value).join(" | ");
     else answers[q.id] = (document.getElementById(`lst_${q.id}`)?.value || "").trim();
   });
   const res = await api("/api/listening/grade", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ exercise: ex, answers }) });
@@ -2274,7 +2266,7 @@ async function submitListeningRoom() {
     <div class="card">
       <div class="card-head">
         <h3>Kết quả Listening: ${res.correct_count}/${res.total} câu đúng</h3>
-        <span class="status-pill mint">Band ${Number(res.band_score).toFixed(1)}</span>
+        <span class="status-pill mint">Band ước tính ${Number(res.band_score).toFixed(1)}</span>
       </div>
       <p class="muted">${esc(res.summary_vi)}</p>
       ${res.details.map((d, i) => `
@@ -2282,12 +2274,13 @@ async function submitListeningRoom() {
           <div class="q-title">Câu ${i + 1}: ${d.is_correct ? "✅ Đúng" : "❌ Sai"}</div>
           <div>Bạn chọn: <strong>${esc(d.user_answer)}</strong> · Đáp án: <strong style="color:var(--mint);">${esc(d.correct_answer)}</strong></div>
           <div class="muted mt-xs">💡 ${esc(d.explanation_vi)}</div>
+          ${listeningReview(ex, i)}
         </div>
       `).join("")}
       ${renderSuggestedVocabStrip(res.key_vocab, "Listening")}
     </div>
   `;
-  showToast(`Đã lưu Listening Band ${Number(res.band_score).toFixed(1)}!`);
+  showToast(`Đã lưu Listening Band ước tính ${Number(res.band_score).toFixed(1)}!`);
 }
 
 function renderReadingRoom(ex) {
@@ -2302,7 +2295,7 @@ function renderReadingRoom(ex) {
         <span class="status-pill ${ex.level === "Level 3" ? "coral" : (ex.level === "Level 2" ? "amber" : "mint")}">${esc(ex.level_label || `${ex.questions.length} câu chuẩn IELTS`)}</span>
       </div>
       <div class="grid-2">
-        <div class="passage-box">${esc(ex.passage)}</div>
+        <div class="passage-box">${esc(ex.passage)}${exerciseDiagram(ex)}</div>
         <div>
           ${ex.questions.map((q, i) => `
             <div class="question-card">
@@ -2334,7 +2327,7 @@ async function submitReadingRoom() {
     <div class="card">
       <div class="card-head">
         <h3>Kết quả Reading: ${res.correct_count}/${res.total} câu đúng</h3>
-        <span class="status-pill mint">Band ${Number(res.band_score).toFixed(1)}</span>
+        <span class="status-pill mint">Band ước tính ${Number(res.band_score).toFixed(1)}</span>
       </div>
       ${res.details.map((d, i) => `
         <div class="question-card ${d.is_correct ? "ok" : "wrong"}">
@@ -2347,7 +2340,7 @@ async function submitReadingRoom() {
       ${renderSuggestedVocabStrip(res.key_vocab, "Reading")}
     </div>
   `;
-  showToast(`Đã lưu Reading Band ${Number(res.band_score).toFixed(1)}!`);
+  showToast(`Đã lưu Reading Band ước tính ${Number(res.band_score).toFixed(1)}!`);
 }
 
 function renderSuggestedVocabStrip(list, skill) {
@@ -2509,6 +2502,14 @@ function _buildTask1SvgChart(headers, bodyRows) {
 }
 
 function renderMarkdownTablePreview(promptText) {
+  return String(promptText || "").split(/\r?\n\s*\r?\n/).map(block => {
+    const table = renderSingleTable(block);
+    if (!table) return "";
+    return `<div style="overflow:auto"><strong>${esc(block.split("|")[0].trim())}</strong>${table}</div>`;
+  }).join("");
+}
+
+function renderSingleTable(promptText) {
   const lines = String(promptText || "").split(/\r?\n/);
   const tableLines = [];
   for (let i = 0; i < lines.length; i++) {
@@ -2527,11 +2528,11 @@ function renderMarkdownTablePreview(promptText) {
   const isSep = (r) => /^[\s|:-]+$/.test(r);
   const bodyRows = tableLines.slice(1).filter((r) => !isSep(r)).map(parseRow);
   if (!bodyRows.length) return "";
-  const svgChart = _buildTask1SvgChart(headers, bodyRows);
+  const svgChart = headers.includes("West") ? "" : _buildTask1SvgChart(headers, bodyRows);
   return `
     <div class="data-table-wrap">
       ${svgChart}
-      <div class="eyebrow mint" style="margin-bottom:8px;">📊 BẢNG SỐ LIỆU CHI TIẾT</div>
+      <div class="eyebrow mint" style="margin-bottom:8px;">Thông tin trong đề</div>
       <table class="academic-table">
         <thead><tr>${headers.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead>
         <tbody>${bodyRows.map((row) => `<tr>${row.map((c) => `<td>${esc(c)}</td>`).join("")}</tr>`).join("")}</tbody>
@@ -2552,13 +2553,13 @@ function renderWritingTool(taskType) {
 
   const rubric = [
     ["Task Achievement / Response", "25%", "Trả lời đủ mọi vế hỏi, nêu rõ quan điểm và ý chính."],
-    ["Coherence & Cohesion", "25%", "Chia 4 đoạn mạch lạc, dùng từ nối tự nhiên."],
+    ["Coherence & Cohesion", "25%", "Tổ chức đoạn theo ý chính, liên kết câu tự nhiên."],
     ["Lexical Resource", "25%", "Dùng đúng Collocation và paraphrase từ đề bài."],
     ["Grammatical Range & Accuracy", "25%", "Kết hợp câu đơn/ghép/phức, tránh lỗi Comma Splice."],
   ];
 
   document.getElementById("tools-stage").innerHTML = `
-    <div style="display:grid;grid-template-columns:1.5fr 0.65fr;gap:20px;align-items:start;">
+    <div class="writing-layout">
       <div style="display:flex;flex-direction:column;gap:16px;">
         <div class="card">
           <div class="card-head">
@@ -2575,6 +2576,7 @@ function renderWritingTool(taskType) {
           <label>Đề bài (dán nguyên văn đề hoặc bấm "Lấy đề từ Kho"):
             <textarea id="wt-prompt" rows="5" placeholder="Dán đề bài Writing ${taskType} vào đây..." oninput="${taskType === "Task 1" ? "document.getElementById('wt-table-preview').innerHTML=renderMarkdownTablePreview(this.value);" : ""}">${esc(state.writingData.prompt || "")}</textarea>
           </label>
+          ${writingExample(state.writingData.title)}
           ${state.writingData.tips?.length ? `
             <div class="card-amber mt-sm" style="font-size:13px;">
               <strong>💡 Gợi ý dàn ý:</strong>
@@ -2968,14 +2970,14 @@ function renderPlacementTool() {
       <div class="card-head">
         <div>
           <div class="eyebrow amber">DIAGNOSTIC TEST · 4 KỸ NĂNG</div>
-          <h2>Kiểm tra trình độ tổng hợp IELTS</h2>
+          <h2>Kiểm tra nhanh 4 kỹ năng</h2><p>Điểm chỉ giúp chọn bài học ban đầu. Bài ngắn và bản chép lời nói có giới hạn khi ước lượng band và phát âm.</p><button class="btn btn-teal" onclick="openPracticeExam()">Kiểm tra chuyên sâu có đồng hồ</button>
         </div>
         <div class="btn-group">
-          <button class="btn btn-mint btn-sm" onclick="fetchPlacementTool('bank')">⚡ Mở bài Test ngay (Kho)</button>
-          <button class="btn btn-ghost btn-sm" onclick="fetchPlacementTool('ai')">✨ AI soạn Test mới</button>
+          <button class="btn btn-mint btn-sm" onclick="fetchPlacementTool('bank')">⚡ Mở bài có sẵn</button>
+          <button class="btn btn-ghost btn-sm" onclick="fetchPlacementTool('ai')">✨ AI soạn bài mới</button>
         </div>
       </div>
-      ${pl ? buildPlacementWizardHtml(pl) : `<p class="muted" style="padding:18px 0;">Bấm <strong>⚡ Mở bài Test ngay</strong> để làm bài kiểm tra 4 kỹ năng (Listening có audio thật, Reading, Writing, Speaking) và cập nhật điểm Band tổng.</p>`}
+      ${pl ? buildPlacementWizardHtml(pl) : `<p class="muted" style="padding:18px 0;">Bấm <strong>⚡ Mở bài có sẵn</strong> để làm bài kiểm tra 4 kỹ năng (Listening có audio thật, Reading, Writing, Speaking) và cập nhật điểm Band tổng.</p>`}
     </div>
     <div id="pl-tool-result" class="mt-md"></div>
   `;
@@ -3026,7 +3028,7 @@ function buildPlacementWizardHtml(pl) {
   }
   if (s === 3) {
     return `${nav}<h3>Phần 3 — Writing ngắn</h3><div class="question-card"><div class="q-title">${esc(pl.writing.prompt)}</div><div class="muted">${esc(pl.writing.guidance_vi)}</div></div>
-      <textarea id="plw-box" rows="8" placeholder="Viết 80–120 từ tiếng Anh...">${esc(state.placementAnswers.writing)}</textarea>
+      <textarea id="plw-box" rows="8" placeholder="Viết theo số từ yêu cầu trong đề...">${esc(state.placementAnswers.writing)}</textarea>
       <div style="display:flex;justify-content:space-between;margin-top:12px;"><button class="btn btn-ghost" onclick="goPlStep(2)">← Reading</button><button class="btn btn-mint" onclick="goPlStep(4)">Tiếp: Speaking →</button></div>`;
   }
   return `${nav}<h3>Phần 4 — Speaking: ${esc(pl.speaking.topic)}</h3>
@@ -3057,7 +3059,7 @@ async function submitPlacementTool() {
       <div class="card-teal">
         <div class="card-head">
           <div><h2>🎓 Kết quả Test 4 Kỹ năng (${esc(r.cefr_level)})</h2><p class="muted" style="color:#d5e2f2;">${esc(r.summary_vi)}</p></div>
-          <span class="status-pill mint" style="font-size:18px;padding:8px 18px;">Overall ${Number(r.overall_band).toFixed(1)}</span>
+          <span class="status-pill mint" style="font-size:18px;padding:8px 18px;">Ước tính ${Number(r.overall_band).toFixed(1)}</span>
         </div>
         <div class="grid-4">
           <div class="rubric-item"><strong>Listening</strong><div style="font-size:20px;color:var(--mint);font-weight:800;">${r.listening_band.toFixed(1)}</div></div>
@@ -3150,7 +3152,7 @@ function toggleZenMode(forceOff = false) {
   const btn = document.getElementById("btn-zen-toggle");
   if (btn) {
     btn.classList.toggle("active", on);
-    btn.textContent = on ? "✕ Thoát Zen" : "🧘 Zen";
+    btn.textContent = on ? "✕ Thoát tập trung" : "🧘 Tập trung";
   }
 }
 
@@ -3161,12 +3163,12 @@ function _navigateRoadmapItem(delta) {
   const cur = state.curriculum;
   if (!cur || state.view !== "roadmap") return;
   if (state.roadmapTrack === "grammar") {
-    const list = cur.grammar_lessons || [];
+    const list = learningItems("grammar");
     const idx = list.findIndex((x) => x.id === state.activeGrammarId);
     const next = list[idx + delta];
     if (next) selectGrammarLesson(next.id);
   } else if (state.roadmapTrack === "vocab") {
-    const list = cur.vocab_topics || [];
+    const list = learningItems("vocab");
     const idx = list.findIndex((x) => x.id === state.activeVocabTopicId);
     const next = list[idx + delta];
     if (next) selectVocabTopic(next.id);
@@ -3176,7 +3178,7 @@ function _navigateRoadmapItem(delta) {
     const next = list[idx + delta];
     if (next) selectPronLesson(next.id);
   } else if (state.roadmapTrack === "microskills") {
-    const list = cur.microskills_lessons || [];
+    const list = (cur.microskills_lessons || []).filter(item => item.skill !== "foundation");
     const idx = list.findIndex((x) => x.id === state.activeMicroId);
     const next = list[idx + delta];
     if (next) selectMicroLesson(next.id);
