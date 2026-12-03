@@ -1276,7 +1276,7 @@ def bank_list_unserved(skills: tuple[str, ...]) -> list[dict[str, Any]]:
 
 
 def bank_list(skill: str = "all", limit: int = 300) -> list[dict[str, Any]]:
-    cols = "id, skill, subtype, title, topic, source, times_served, last_served_at, created_at, payload_json"
+    cols = "id, skill, subtype, title, topic, source, seed_key, times_served, last_served_at, created_at, payload_json"
     order = (
         "CASE skill WHEN 'placement' THEN 0 WHEN 'listening' THEN 1 WHEN 'reading' THEN 2 "
         "WHEN 'writing' THEN 3 ELSE 4 END, subtype, times_served ASC, id DESC"
@@ -1295,6 +1295,7 @@ def bank_list(skill: str = "all", limit: int = 300) -> list[dict[str, Any]]:
     items: list[dict[str, Any]] = []
     for r in rows:
         d = dict(r)
+        d["new_formats"] = (d.pop("seed_key", "") or "").startswith("skills-")
         raw_p = d.pop("payload_json", "{}")
         try:
             p = json.loads(raw_p or "{}")
@@ -1432,7 +1433,7 @@ def apply_roadmap_55_if_empty(roadmap_default: list[dict[str, Any]], user_id: in
         return
     summary = (
         "Lộ trình Chắc nền 10 tuần (từ 3.5–4.0 → IELTS 5.0–5.5+): Học đều ~30 phút/ngày qua 16 bài Ngữ pháp ứng dụng, "
-        "280 thẻ Từ vựng & Paraphrase, 6 bài Phát âm IPA, 8 bài Kỹ năng làm bài rồi tăng tốc sức bền Level 1 → Level 3."
+        "ôn từ theo chủ đề, luyện phát âm và tăng dần độ dài bài nghe, đọc."
     )
     with _connect() as conn:
         conn.execute(

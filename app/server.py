@@ -94,6 +94,7 @@ from app.database import (
 )
 from app.gemini_ielts import IeltsGeminiEngine
 from app.seed_bank import SEED_ITEMS
+from app.practice_exam import exam_paper, mark_exam
 
 STATIC_DIR = APP_DIR / "static"
 SESSION_COOKIE = "ielts_session"
@@ -773,6 +774,15 @@ def api_toggle_roadmap(payload: RoadmapTogglePayload, user: dict[str, Any] = Dep
     return {"roadmap": roadmap}
 
 
+@app.get("/api/roadmap/preview/{preset}")
+def preview_roadmap(preset: str):
+    if preset == "10w":
+        return ROADMAP_10W
+    if preset == "6w":
+        return ROADMAP_55
+    raise HTTPException(status_code=404, detail="Không tìm thấy lộ trình")
+
+
 @app.post("/api/roadmap/preset")
 def api_switch_roadmap_preset(payload: RoadmapPresetPayload, user: dict[str, Any] = Depends(require_user)) -> dict[str, Any]:
     if payload.preset == "6w":
@@ -785,7 +795,7 @@ def api_switch_roadmap_preset(payload: RoadmapPresetPayload, user: dict[str, Any
         rm = ROADMAP_10W
         summary = (
             "Lộ trình Chắc nền 10 tuần (từ 3.5–4.0 → IELTS 5.0–5.5+): Học đều ~30 phút/ngày qua 16 bài Ngữ pháp ứng dụng, "
-            "280 thẻ Từ vựng & Paraphrase, 6 bài Phát âm IPA, 8 bài Kỹ năng làm bài rồi tăng tốc sức bền Level 1 → Level 3."
+            "ôn từ theo chủ đề, luyện phát âm và tăng dần độ dài bài nghe, đọc."
         )
     profile = set_user_roadmap_preset(rm, summary, user_id=user["id"])
     return {"roadmap": profile.get("roadmap", []), "diagnosis_summary": profile.get("diagnosis_summary", "")}
@@ -797,6 +807,20 @@ def api_switch_roadmap_preset(payload: RoadmapPresetPayload, user: dict[str, Any
 @app.get("/api/bank")
 def api_bank_list(skill: str = "all", limit: int = 300) -> dict[str, Any]:
     return {"items": bank_list(skill=skill, limit=limit), "stats": bank_stats()}
+
+
+@app.get("/api/practice-exams/{number}")
+def get_practice_exam(number: int):
+    if not 1 <= number <= 5:
+        raise HTTPException(status_code=404, detail="Không tìm thấy bộ luyện thi")
+    return exam_paper(number)
+
+
+@app.post("/api/practice-exams/{number}/grade")
+def grade_practice_exam(number: int, answers: dict[str, str]):
+    if not 1 <= number <= 5:
+        raise HTTPException(status_code=404, detail="Không tìm thấy bộ luyện thi")
+    return mark_exam(number, answers)
 
 
 @app.get("/api/bank/{bank_id}")
