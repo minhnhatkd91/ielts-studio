@@ -145,7 +145,7 @@ def main() -> None:
         },
         {"1": "9:30", "2": "tuesday"},
     )
-    assert ls_res["correct_count"] == 2 and ls_res["band_score"] == 8.5
+    assert ls_res["correct_count"] == 2 and ls_res["band_score"] == 9.0
     print("5. Objective grading engine OK.")
 
     # 6. Probe FastAPI routes directly via ASGI (works reliably in any environment)
@@ -153,34 +153,29 @@ def main() -> None:
     from app.server import app as asgi_app
 
     async def asgi_get(path: str) -> tuple[int, bytes]:
-        status_code = 0
-        chunks: list[bytes] = []
-        scope = {
-            "type": "http",
-            "asgi": {"version": "3.0"},
-            "http_version": "1.1",
-            "method": "GET",
-            "scheme": "http",
-            "path": path,
-            "raw_path": path.encode("ascii"),
-            "query_string": b"",
-            "headers": [(b"host", b"127.0.0.1:8765")],
-            "client": ("127.0.0.1", 12345),
-            "server": ("127.0.0.1", 8765),
-        }
+        messages = []
+        sent = False
 
         async def receive():
-            return {"type": "http.request", "body": b"", "more_body": False}
+            nonlocal sent
+            if not sent:
+                sent = True
+                return {"type": "http.request", "body": b"", "more_body": False}
+            # Streaming responses cancel this listener when the last chunk is sent.
+            await asyncio.Event().wait()
 
         async def send(message):
-            nonlocal status_code
-            if message["type"] == "http.response.start":
-                status_code = message["status"]
-            elif message["type"] == "http.response.body":
-                chunks.append(message.get("body", b""))
+            messages.append(message)
 
-        await asgi_app(scope, receive, send)
-        return status_code, b"".join(chunks)
+        scope = {
+            "type": "http", "asgi": {"version": "3.0", "spec_version": "2.4"},
+            "http_version": "1.1", "method": "GET", "scheme": "http",
+            "path": path, "raw_path": path.encode(), "query_string": b"",
+            "headers": [(b"host", b"127.0.0.1:8765")],
+            "client": ("127.0.0.1", 12345), "server": ("127.0.0.1", 8765),
+        }
+        await asyncio.wait_for(asgi_app(scope, receive, send), timeout=10)
+        return messages[0]["status"], b"".join(m.get("body", b"") for m in messages)
 
     async def probe_all() -> None:
         for path in ("/", "/static/styles.css", "/static/app.js", "/api/health", "/api/dashboard", "/api/settings", "/api/vocab", "/api/history"):

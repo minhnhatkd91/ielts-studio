@@ -47,6 +47,7 @@ from app.database import (
     audio_file_exists,
     authenticate_user,
     bank_add,
+    bank_by_seed_keys,
     bank_get,
     bank_list,
     bank_pick,
@@ -92,8 +93,9 @@ from app.database import (
     update_profile_settings,
     GROWTH_STAGES,
 )
-from app.gemini_ielts import IeltsGeminiEngine
+from app.gemini_ielts import IeltsGeminiEngine, estimate_objective_band
 from app.seed_bank import SEED_ITEMS
+from app.practice_exam import exam_listening_keys, exam_paper, mark_exam
 
 STATIC_DIR = APP_DIR / "static"
 SESSION_COOKIE = "ielts_session"
@@ -612,7 +614,10 @@ def api_auth_change_password(
 
 @app.get("/")
 def serve_index() -> FileResponse:
-    return FileResponse(str(STATIC_DIR / "index.html"))
+    return FileResponse(
+        str(STATIC_DIR / "index.html"),
+        headers={"Cache-Control": "no-cache, no-store, must-revalidate", "Pragma": "no-cache"},
+    )
 
 
 @app.get("/api/health")
@@ -773,6 +778,15 @@ def api_toggle_roadmap(payload: RoadmapTogglePayload, user: dict[str, Any] = Dep
     return {"roadmap": roadmap}
 
 
+@app.get("/api/roadmap/preview/{preset}")
+def preview_roadmap(preset: str):
+    if preset == "10w":
+        return ROADMAP_10W
+    if preset == "6w":
+        return ROADMAP_55
+    raise HTTPException(status_code=404, detail="Không tìm thấy lộ trình")
+
+
 @app.post("/api/roadmap/preset")
 def api_switch_roadmap_preset(payload: RoadmapPresetPayload, user: dict[str, Any] = Depends(require_user)) -> dict[str, Any]:
     if payload.preset == "6w":
@@ -784,8 +798,8 @@ def api_switch_roadmap_preset(payload: RoadmapPresetPayload, user: dict[str, Any
     else:
         rm = ROADMAP_10W
         summary = (
-            "Lộ trình Chắc nền 10 tuần (từ 3.5–4.0 → IELTS 5.0–5.5+): Học đều ~30 phút/ngày qua 16 bài Ngữ pháp ứng dụng, "
-            "280 thẻ Từ vựng & Paraphrase, 6 bài Phát âm IPA, 8 bài Kỹ năng làm bài rồi tăng tốc sức bền Level 1 → Level 3."
+            "Lộ trình Chắc nền 10 tuần (từ 3.5–4.0 → IELTS 5.0–5.5+): Học đều ~30 phút/ngày qua 26 bài Ngữ pháp (A1–B2), "
+            "340 thẻ từ vựng theo 19 chủ đề, luyện phát âm và tăng dần độ dài bài nghe, đọc."
         )
     profile = set_user_roadmap_preset(rm, summary, user_id=user["id"])
     return {"roadmap": profile.get("roadmap", []), "diagnosis_summary": profile.get("diagnosis_summary", "")}
@@ -797,6 +811,73 @@ def api_switch_roadmap_preset(payload: RoadmapPresetPayload, user: dict[str, Any
 @app.get("/api/bank")
 def api_bank_list(skill: str = "all", limit: int = 300) -> dict[str, Any]:
     return {"items": bank_list(skill=skill, limit=limit), "stats": bank_stats()}
+
+
+@app.get("/api/practice-exams/{number}")
+def get_practice_exam(number: int, user: dict[str, Any] | None = Depends(get_optional_user)):
+    if not 1 <= number <= 5:
+        raise HTTPException(status_code=404, detail="Không tìm thấy bộ luyện thi")
+    paper = exam_paper(number)
+    allow_tts = (not is_public_mode()) or (user is not None)
+    l_keys = exam_listening_keys(number)
+    bank_map = bank_by_seed_keys(l_keys)
+    for idx, item in enumerate(paper.get("listening", [])):
+        sk = l_keys[idx] if idx < len(l_keys) else ""
+        b_item = bank_map.get(sk)
+        if b_item:
+            deco = _decorate_bank_item(b_item, allow_audio_enqueue=allow_tts)
+            item["bank_id"] = deco.get("bank_id")
+            item["audio_url"] = deco.get("audio_url")
+            item["audio_pending"] = bool(deco.get("audio_pending"))
+    return paper
+
+
+@app.post("/api/practice-exams/{number}/grade")
+def grade_practice_exam(number: int, answers: dict[str, str]):
+    if not 1 <= number <= 5:
+        raise HTTPException(status_code=404, detail="Không tìm thấy bộ luyện thi")
+    return mark_exam(number, answers)
+
+
+@app.post("/api/practice-exams/{number}/save")
+def save_practice_exam_result(
+    number: int,
+    answers: dict[str, str],
+    user: dict[str, Any] = Depends(require_user),
+) -> dict[str, Any]:
+    if not 1 <= number <= 5:
+        raise HTTPException(status_code=404, detail="Không tìm thấy bộ luyện thi")
+    scores = mark_exam(number, answers)
+    uid = user["id"]
+    saved_ids: dict[str, int] = {}
+    bands: dict[str, float] = {}
+    for skill in ("listening", "reading"):
+        res = scores[skill]
+        answered_count = sum(1 for d in res["details"] if (answers.get(d["key"]) or "").strip())
+        if answered_count == 0:
+            continue
+        band = estimate_objective_band(res["correct"], len(res["details"]) or 40)
+        bands[skill] = band
+        saved_ids[skill] = record_submission(
+            skill=skill,
+            subtype=f"Practice Exam {number}",
+            title=f"Bộ luyện thi {number} · {skill.title()} ({res['correct']}/40)",
+            prompt_data={"exam_number": number, "total_questions": len(res["details"])},
+            user_answer=f"{res['correct']}/40 câu đúng ({answered_count} câu đã điền)",
+            band_score=band,
+            criteria={"correct_count": res["correct"], "total": len(res["details"]), "weak_types": res["errors"]},
+            feedback={
+                "overall_band": band,
+                "correct_count": res["correct"],
+                "total": len(res["details"]),
+                "summary_vi": f"Bộ {number} ({skill.title()}): đúng {res['correct']}/40 câu (~Band {band:.1f}).",
+            },
+            user_id=uid,
+        )
+    if not saved_ids:
+        raise HTTPException(status_code=400, detail="Bạn cần trả lời ít nhất 1 câu Listening hoặc Reading trước khi lưu kết quả.")
+    xp = add_xp(25, user_id=uid)
+    return {"ok": True, "saved_ids": saved_ids, "bands": bands, "xp": xp}
 
 
 @app.get("/api/bank/{bank_id}")

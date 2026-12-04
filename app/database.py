@@ -1216,6 +1216,23 @@ def bank_update_payload(bank_id: int, payload: dict[str, Any]) -> None:
         conn.commit()
 
 
+def bank_by_seed_keys(seed_keys: list[str]) -> dict[str, dict[str, Any]]:
+    """Lookup seeded exercise_bank rows by seed_key cleanly across SQLite/PostgreSQL."""
+    want = {str(k) for k in seed_keys if k}
+    if not want:
+        return {}
+    with _connect() as conn:
+        rows = conn.execute(
+            "SELECT * FROM exercise_bank WHERE seed_key IS NOT NULL"
+        ).fetchall()
+    out: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        sk = row["seed_key"]
+        if sk in want:
+            out[str(sk)] = _row_to_item(row)
+    return out
+
+
 def bank_pick(
     skill: str,
     subtype: str = "",
@@ -1276,7 +1293,7 @@ def bank_list_unserved(skills: tuple[str, ...]) -> list[dict[str, Any]]:
 
 
 def bank_list(skill: str = "all", limit: int = 300) -> list[dict[str, Any]]:
-    cols = "id, skill, subtype, title, topic, source, times_served, last_served_at, created_at, payload_json"
+    cols = "id, skill, subtype, title, topic, source, seed_key, times_served, last_served_at, created_at, payload_json"
     order = (
         "CASE skill WHEN 'placement' THEN 0 WHEN 'listening' THEN 1 WHEN 'reading' THEN 2 "
         "WHEN 'writing' THEN 3 ELSE 4 END, subtype, times_served ASC, id DESC"
@@ -1295,6 +1312,7 @@ def bank_list(skill: str = "all", limit: int = 300) -> list[dict[str, Any]]:
     items: list[dict[str, Any]] = []
     for r in rows:
         d = dict(r)
+        d["new_formats"] = (d.pop("seed_key", "") or "").startswith("skills-")
         raw_p = d.pop("payload_json", "{}")
         try:
             p = json.loads(raw_p or "{}")
@@ -1431,8 +1449,8 @@ def apply_roadmap_55_if_empty(roadmap_default: list[dict[str, Any]], user_id: in
     if not profile or profile.get("roadmap"):
         return
     summary = (
-        "Lộ trình Chắc nền 10 tuần (từ 3.5–4.0 → IELTS 5.0–5.5+): Học đều ~30 phút/ngày qua 16 bài Ngữ pháp ứng dụng, "
-        "280 thẻ Từ vựng & Paraphrase, 6 bài Phát âm IPA, 8 bài Kỹ năng làm bài rồi tăng tốc sức bền Level 1 → Level 3."
+        "Lộ trình Chắc nền 10 tuần (từ 3.5–4.0 → IELTS 5.0–5.5+): Học đều ~30 phút/ngày qua 26 bài Ngữ pháp (A1–B2), "
+        "340 thẻ từ vựng theo 19 chủ đề, luyện phát âm và tăng dần độ dài bài nghe, đọc."
     )
     with _connect() as conn:
         conn.execute(

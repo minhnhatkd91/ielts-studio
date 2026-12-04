@@ -39,6 +39,18 @@ def _parse_json_output(text: str) -> dict[str, Any]:
     return json.loads(cleaned)
 
 
+def matches_answer(value: str, expected: str, multiple: bool = False) -> bool:
+    def normalize(text):
+        return " ".join(re.sub(r"[^\w\s]", "", text.casefold()).split())
+
+    if multiple:
+        selected = sorted(normalize(part) for part in value.split("|"))
+        return selected == sorted(normalize(part) for part in expected.split("|"))
+    answer = normalize(value)
+    return bool(answer) and (answer == normalize(expected) or
+                             any(answer == normalize(option) for option in expected.split(" / ")))
+
+
 def estimate_objective_band(correct_count: int, total: int) -> float:
     """Realistic IELTS Listening/Reading band conversion (1.0 - 9.0, no artificial 4.0 floor)."""
     if total <= 0 or correct_count <= 0:
@@ -739,9 +751,7 @@ class IeltsGeminiEngine:
             qid = str(q["id"])
             user_val = (answers.get(qid) or "").strip()
             expected = str(q["correct_answer"]).strip()
-            norm_u = re.sub(r"[^\w\s]", "", user_val.lower()).strip()
-            norm_e = re.sub(r"[^\w\s]", "", expected.lower()).strip()
-            is_ok = bool(norm_u) and (norm_u == norm_e or norm_u in norm_e.split(" / "))
+            is_ok = matches_answer(user_val, expected, q.get("qtype") == "Multiple Answer")
             if is_ok:
                 correct_count += 1
             details.append({
@@ -862,9 +872,7 @@ class IeltsGeminiEngine:
             qid = str(q["id"])
             user_val = (answers.get(qid) or "").strip()
             expected = str(q["correct_answer"]).strip()
-            norm_u = re.sub(r"[^\w\s]", "", user_val.lower()).strip()
-            norm_e = re.sub(r"[^\w\s]", "", expected.lower()).strip()
-            is_ok = bool(norm_u) and (norm_u == norm_e or norm_u in norm_e.split(" / "))
+            is_ok = matches_answer(user_val, expected, q.get("qtype") == "Multiple Answer")
             if is_ok:
                 correct_count += 1
             details.append({

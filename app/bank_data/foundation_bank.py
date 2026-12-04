@@ -448,7 +448,7 @@ ROADMAP_55: list[dict[str, Any]] = [
         "week": "Tuần 1",
         "focus": "Vá 5 lỗi viết câu & làm quen Nghe chép chính tả",
         "tasks": [
-            {"id": "r55_w1_t1", "text": "Hoàn thành 10 câu đầu mục Sửa lỗi sai trong tab 🧱 Luyện Nền 5.0+", "done": False},
+            {"id": "r55_w1_t1", "text": "Hoàn thành 10 câu đầu mục Sửa lỗi sai trong tab 🔧 Luyện tập nền tảng", "done": False},
             {"id": "r55_w1_t2", "text": "Nghe chép chính tả 5 câu Part 1 mỗi buổi (tốc độ 0.85x → 1.0x)", "done": False},
             {"id": "r55_w1_t3", "text": "Dịch 5 câu Việt → Anh và để Gia sư AI sửa lỗi diễn đạt", "done": False},
         ],
@@ -457,7 +457,7 @@ ROADMAP_55: list[dict[str, Any]] = [
         "week": "Tuần 2",
         "focus": "Collocation thiết yếu & Listening Part 1–2",
         "tasks": [
-            {"id": "r55_w2_t1", "text": "Hoàn thành 20 câu Collocation thiết yếu trong tab Luyện Nền 5.0+", "done": False},
+            {"id": "r55_w2_t1", "text": "Hoàn thành 20 câu Collocation thiết yếu trong tab 🔧 Luyện tập nền tảng", "done": False},
             {"id": "r55_w2_t2", "text": "Làm 3 bài Listening Part 1 & Part 2 trong Kho đề (chú ý bẫy số & ngày)", "done": False},
             {"id": "r55_w2_t3", "text": "Tập nói 3 bộ Speaking Part 1 quen thuộc (Hometown, Work, Weekends)", "done": False},
         ],
