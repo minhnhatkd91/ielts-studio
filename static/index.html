@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>IELTS Studio. — Học chắc từng chặng, chạm đích Band 5.5+</title>
-  <link rel="stylesheet" href="/static/styles.css?v=22" />
+  <link rel="stylesheet" href="/static/styles.css?v=25" />
 </head>
 <body>
   <!-- Sticky Top Navbar (5 clean destinations) -->
@@ -54,8 +54,8 @@
           <h1 class="hero-title">Vững nền tảng,<br/><span class="hl">chinh phục IELTS 5.5</span></h1>
           <p class="hero-intro">Tìm điểm bắt đầu, luyện từng dạng bài và ôn lại những câu bạn hay sai.</p>
           <div class="btn-group">
-            <button class="btn btn-mint btn-lg" onclick="openAiTool('placement')">Kiểm tra trình độ →</button>
-            <button class="btn btn-teal btn-lg" onclick="openRoadmapTrack('grammar')">Vào lộ trình</button>
+            <button class="btn btn-mint btn-lg" onclick="showClasses()">Xếp lớp và vào học →</button>
+            <button class="btn btn-teal btn-lg" onclick="showWeeklyPlan()">Lịch học theo tuần</button>
             <button class="btn btn-teal btn-lg" onclick="openRoadmapTrack('vocab')">Học từ vựng</button>
           </div>
           <div class="hero-kpi-row">
@@ -83,6 +83,7 @@
         <button class="btn btn-ghost" onclick="openRoadmapTrack('microskills')">Học theo dạng câu hỏi</button>
         <button class="btn btn-ghost" onclick="openPracticeExam()">Luyện thi có đồng hồ</button>
       </div>
+      <section id="classroom" class="card" aria-label="Lớp học"><h2>Lớp học của bạn</h2></section>
       <section id="weekly-plan" class="card" aria-label="Kế hoạch học theo tuần">
         <div id="home-roadmap-list"></div>
         <details id="home-diagnosis-box" class="hidden"><summary>Nhận xét từ bài đầu vào</summary><p></p></details>
@@ -577,10 +578,11 @@
   </div>
   <div id="toast" class="toast hidden"></div>
 
-  <script src="/static/learning-path.js?v=22"></script>
-  <script src="/static/writing-examples.js?v=22"></script>
-  <script src="/static/weekly-plan.js?v=22"></script>
-  <script src="/static/app.js?v=22"></script>
-  <script src="/static/practice-exam.js?v=22"></script>
+  <script src="/static/learning-path.js?v=25"></script>
+  <script src="/static/writing-examples.js?v=25"></script>
+  <script src="/static/weekly-plan.js?v=25"></script>
+  <script src="/static/classroom.js?v=4"></script>
+  <script src="/static/app.js?v=25"></script>
+  <script src="/static/practice-exam.js?v=25"></script>
 </body>
 </html>

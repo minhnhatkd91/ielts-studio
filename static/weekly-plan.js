@@ -78,6 +78,14 @@ function weekTask(task,i) {
   const m55 = /^r55_w(\d+)_t(\d+)$/.exec(task.id);
   const target = m10 ? weekLessons[Number(m10[1])-1]?.[Number(m10[2])]
     : (m55 ? week6Lessons[Number(m55[1])-1]?.[Number(m55[2])-1] : null);
+  if (task.id === "r10_w1_t2") {
+    return `<div class="week-task week-vocab ${task.done ? "finished" : ""}">
+      <label><input type="checkbox" ${task.done ? "checked" : ""} ${plan.preview || plan.busy ? "disabled" : ""}
+        onchange="toggleWeekTask(${i},this.checked)"><span>Học từ về trường học và công việc. Mỗi buổi chọn 5 thẻ, rồi thử ghép cách diễn đạt tương đương.</span></label>
+      <div class="btn-group"><button onclick="openWeekLesson('vt-education')">1. Học tập</button>
+      <button onclick="openWeekLesson('vt-work')">2. Công việc</button>
+      <button onclick="openWeekLesson('vt-daily-18')">Ôn nền A2 trước</button></div></div>`;
+  }
   const text = target === "exam" ? "Làm bộ luyện bốn kỹ năng có đồng hồ và xem lại các dạng hay sai." :
     task.text.replace(/(Bài|Chủ đề) \d\d[–\d &]* (?=Ngữ pháp|Từ vựng|Phát âm|Kỹ năng)/g,"");
   return `<div class="week-task ${task.done?"finished":""}">
@@ -144,7 +152,7 @@ function drawPlan() {
     </div>` : "<p>Chọn số tuần hoặc kiểm tra trình độ để bắt đầu.</p>"}
     <div class="plan-foot">
       <span>${state.auth.authenticated ? "Đánh dấu từng nhiệm vụ khi bạn học xong." : "Đăng nhập để lưu tiến độ theo tuần."}</span>
-      <button onclick="openAiTool('placement')">Kiểm tra trình độ →</button>
+      <button onclick="showClasses()">Vào lớp học →</button>
     </div>`;
 }
 

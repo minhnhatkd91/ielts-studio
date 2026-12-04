@@ -356,7 +356,7 @@ ROADMAP_10W: list[dict[str, Any]] = [
         "focus": "Khởi động Nền câu & Nguyên âm IPA",
         "tasks": [
             {"id": "r10_w1_t1", "text": "Học Bài 01–02 Ngữ pháp (Từ loại & Mạo từ) + làm 8 bài viết câu", "done": False},
-            {"id": "r10_w1_t2", "text": "Học Chủ đề 01–02 Từ vựng (40 thẻ Education & Work) + Ghép Paraphrase", "done": False},
+            {"id": "r10_w1_t2", "text": "Học từ về trường học và công việc, mỗi buổi 5 thẻ và luyện ghép paraphrase; có thể ôn A2 trước.", "done": False},
             {"id": "r10_w1_t3", "text": "Học Bài 01 Phát âm IPA (Nguyên âm dài–ngắn) + 5 câu nghe số Part 1", "done": False},
         ],
     },

@@ -8,6 +8,8 @@ let examVoiceRecorder = null;
 let examVoiceStream = null;
 let examVoiceActiveKey = "";
 const examVoiceClips = {};
+const examVoiceBlobs = {};
+let clipOwner = "";
 
 function examKey(number) {
   return `practice-v1-${state.auth.user?.id ?? "guest"}-${number}`;
@@ -33,6 +35,7 @@ function clearExamVoiceClips() {
     try { URL.revokeObjectURL(url); } catch (_) {}
   });
   Object.keys(examVoiceClips).forEach(k => delete examVoiceClips[k]);
+  Object.keys(examVoiceBlobs).forEach(k => delete examVoiceBlobs[k]);
 }
 
 function speakExamDialogue(part, rate = 0.94) {
@@ -65,7 +68,11 @@ async function loadPracticeExam(number) {
     if (request !== examRequest || state.view !== "exam" || key !== examKey(number)) return;
     const draft = JSON.parse(sessionStorage.getItem(key) || "null") ||
       {section: 0, answers: {}, started: {}, finished: false, savedToDb: false};
+    draft.attemptId ??= crypto.randomUUID();
+    if (clipOwner !== draft.attemptId) clearExamVoiceClips();
+    clipOwner = draft.attemptId;
     examSession = {key, number, paper, draft};
+    saveExam();
     if (draft.finished) await showExamResults();
     else renderExamSection();
   } catch (error) { showToast(error.message); }
@@ -88,7 +95,7 @@ function captureExamAnswer(event) {
     ? Array.from(input.closest("fieldset").querySelectorAll(":checked"), box => box.value).join(" | ")
     : input.value;
   examSession.draft.answers[input.name] = value;
-  examSession.draft.savedToDb = false;
+
   if (input.tagName === "TEXTAREA") {
     const counter = input.closest("label")?.querySelector("small");
     if (counter) counter.textContent = wordCount(value) + " từ";
@@ -118,7 +125,9 @@ async function toggleExamMic(partIndex) {
     return;
   }
   try {
+    const owner = examSession;
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    if (owner !== examSession || state.view !== "exam" || owner.draft.section !== 3) { stream.getTracks().forEach(t => t.stop()); return; }
     examVoiceStream = stream;
     examVoiceActiveKey = key;
     const chunks = [];
@@ -128,9 +137,11 @@ async function toggleExamMic(partIndex) {
     mr.onstop = async () => {
       try { stream.getTracks().forEach(t => t.stop()); } catch (_) {}
       if (examVoiceStream === stream) examVoiceStream = null;
+      if (owner !== examSession || clipOwner !== owner.draft.attemptId) return;
       const mime = mr.mimeType || "audio/webm";
       const blob = new Blob(chunks, { type: mime });
       if (examVoiceClips[key]) { try { URL.revokeObjectURL(examVoiceClips[key]); } catch (_) {} }
+      examVoiceBlobs[key] = blob;
       examVoiceClips[key] = URL.createObjectURL(blob);
       const curSlot = document.getElementById(`ex-rec-slot-${partIndex}`);
       if (curSlot) {
@@ -144,13 +155,17 @@ async function toggleExamMic(partIndex) {
         fd.append("audio", blob, filename);
         try {
           const res = await api("/api/transcribe", { method: "POST", body: fd });
-          const box = document.querySelector(`textarea[name="${key}"]`);
-          if (box && res.transcript) {
-            box.value = box.value.trim() ? `${box.value.trim()}\n${res.transcript}` : res.transcript;
-            examSession.draft.answers[key] = box.value;
-            const counter = box.closest("label")?.querySelector("small");
-            if (counter) counter.textContent = wordCount(box.value) + " từ";
+          if (res.transcript && examSession === owner && examVoiceBlobs[key] === blob) {
+            const prior = owner.draft.answers[key] || "";
+            const value = [prior.trim(), res.transcript].filter(Boolean).join("\n");
+            owner.draft.answers[key] = value;
             saveExam();
+            const box = document.querySelector(`textarea[name="${key}"]`);
+            if (box) {
+              box.value = value;
+              const counter = box.closest("label")?.querySelector("small");
+              if (counter) counter.textContent = wordCount(value) + " từ";
+            }
             showToast("Đã ghi âm & chuyển lời nói thành văn bản!");
           }
         } catch (_) {
@@ -306,13 +321,17 @@ async function saveExamToHistory() {
     showToast("Kết quả bộ này đã được lưu vào hồ sơ.");
     return;
   }
+  if (examSession.saving) return;
+  const session = examSession;
+  session.saving = true;
   const objAnswers = Object.fromEntries(Object.entries(draft.answers).filter(([key]) => /^(reading|listening)-/.test(key)));
   try {
     const res = await api(`/api/practice-exams/${number}/save`, {
       method: "POST",
-      headers: {"Content-Type": "application/json"},
+      headers: {"Content-Type": "application/json", "X-Exam-Attempt": draft.attemptId},
       body: JSON.stringify(objAnswers),
     });
+    if (session !== examSession) return;
     draft.savedToDb = true;
     saveExam();
     const btn = document.getElementById("btn-save-exam-db");
@@ -320,10 +339,12 @@ async function saveExamToHistory() {
       btn.textContent = "✓ Đã lưu vào hồ sơ (+25 XP)";
       btn.disabled = true;
     }
-    showToast(`Đã lưu điểm Bộ ${number} vào hồ sơ & +25 XP!`);
+    showToast(res.already_saved ? "Lượt thi này đã có trong hồ sơ." : "Đã lưu kết quả và cộng 25 XP.");
     loadHome();
   } catch (err) {
     showToast(err.message);
+  } finally {
+    session.saving = false;
   }
 }
 
@@ -379,8 +400,15 @@ function transferExamAnswer(skill,index) {
                          tips:item.outline_tips_vi, vocab:item.useful_vocab};
     openAiTool(index ? "writing2" : "writing1");
     document.getElementById("wt-essay").value = answer;
+    state.writingData.essay = answer;
     updateWritingWordCount(item.min_words);
   } else {
+    const blob = examVoiceBlobs["speaking-" + index];
+    if (state.lastUserAudioUrl) URL.revokeObjectURL(state.lastUserAudioUrl);
+    state.lastUserAudioBlob = blob || null;
+    state.lastUserAudioUrl = blob ? URL.createObjectURL(blob) : null;
+    state.lastUserAudioFilename = blob?.type.includes("mp4") ? "speaking.m4a" :
+      blob?.type.includes("ogg") ? "speaking.ogg" : "speaking.webm";
     state.speakingData = item;
     openAiTool("speaking");
     document.getElementById("sp-answer-box").value = answer;

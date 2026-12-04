@@ -168,6 +168,7 @@ function startAudioPoll(key, bankId, onUpdate) {
 // ------------------------------------------------------------------ Navigation & Views
 
 function switchView(viewName) {
+  if (viewName !== "home" && classPage) endClassQuestion();
   stopBrowserSpeech();
   if (viewName !== "exam" && typeof stopExamVoiceRecorder === "function") stopExamVoiceRecorder();
   state.view = viewName;
@@ -229,6 +230,7 @@ async function loadHome() {
     };
 
     document.getElementById("nav-target-pill").textContent = `Mục tiêu ${Number(p.target_band || 5.5).toFixed(1)}`;
+    loadClasses();
     const bankTotal = data.bank_stats?.total || 203;
     document.getElementById("nav-bank-count").textContent = bankTotal;
     const dueCount = data.stats?.vocab_due ?? Math.max(0, (data.stats?.vocab_total || 0) - (data.stats?.vocab_mastered || 0));
@@ -2158,6 +2160,8 @@ async function openExamFromBank(bankId, skill) {
       return;
     }
     if (skill === "speaking") {
+      if (state.lastUserAudioUrl) URL.revokeObjectURL(state.lastUserAudioUrl);
+      state.lastUserAudioBlob = state.lastUserAudioUrl = null;
       state.speakingData = data;
       openAiTool("speaking");
       return;
@@ -2582,18 +2586,21 @@ function renderSingleTable(promptText) {
   `;
 }
 
+const writingDrafts = {};
+
 function renderWritingTool(taskType) {
   const minW = taskType === "Task 1" ? 150 : 250;
   const mins = taskType === "Task 1" ? 20 : 40;
-  if (state.writingData.taskType !== taskType && !state.writingData.prompt) {
-    state.writingData.taskType = taskType;
+  if (state.writingData.taskType !== taskType) {
+    state.writingData = writingDrafts[taskType] || {taskType, title:"", prompt:"", essay:""};
   }
+  writingDrafts[taskType] = state.writingData;
   state.writingSec = mins * 60;
   clearInterval(state.writingTimer);
   state.writingTimer = null;
 
   const rubric = [
-    ["Task Achievement / Response", "25%", "Trả lời đủ mọi vế hỏi, nêu rõ quan điểm và ý chính."],
+    [taskType === "Task 1" ? "Task Achievement" : "Task Response", "25%", taskType === "Task 1" ? "Nêu tổng quan, chọn đặc điểm chính và so sánh dựa trên dữ liệu của đề." : "Trả lời đủ các vế của đề, phát triển quan điểm bằng lý do và ví dụ."],
     ["Coherence & Cohesion", "25%", "Tổ chức đoạn theo ý chính, liên kết câu tự nhiên."],
     ["Lexical Resource", "25%", "Dùng đúng Collocation và paraphrase từ đề bài."],
     ["Grammatical Range & Accuracy", "25%", "Kết hợp câu đơn/ghép/phức, tránh lỗi Comma Splice."],
@@ -2615,7 +2622,7 @@ function renderWritingTool(taskType) {
           </div>
           <div id="wt-table-preview">${taskType === "Task 1" ? renderMarkdownTablePreview(state.writingData.prompt || "") : ""}</div>
           <label>Đề bài (dán nguyên văn đề hoặc bấm "Lấy đề từ Kho"):
-            <textarea id="wt-prompt" rows="5" placeholder="Dán đề bài Writing ${taskType} vào đây..." oninput="${taskType === "Task 1" ? "document.getElementById('wt-table-preview').innerHTML=renderMarkdownTablePreview(this.value);" : ""}">${esc(state.writingData.prompt || "")}</textarea>
+            <textarea id="wt-prompt" rows="5" placeholder="Dán đề bài Writing ${taskType} vào đây..." oninput="state.writingData.prompt=this.value;${taskType === "Task 1" ? "document.getElementById('wt-table-preview').innerHTML=renderMarkdownTablePreview(this.value);" : ""}">${esc(state.writingData.prompt || "")}</textarea>
           </label>
           ${writingExample(state.writingData.title)}
           ${state.writingData.tips?.length ? `
@@ -2641,7 +2648,7 @@ function renderWritingTool(taskType) {
               <button class="btn btn-sm btn-ghost" id="wt-timer-btn" onclick="toggleWritingTimer(${mins})">▶ Bấm giờ</button>
             </div>
           </div>
-          <textarea id="wt-essay" rows="15" placeholder="Viết bài IELTS ${taskType} của bạn tại đây..." oninput="updateWritingWordCount(${minW})"></textarea>
+          <textarea id="wt-essay" rows="15" placeholder="Viết bài IELTS ${taskType} của bạn tại đây..." oninput="state.writingData.essay=this.value;updateWritingWordCount(${minW})">${esc(state.writingData.essay || "")}</textarea>
           <div style="display:flex;justify-content:flex-end;margin-top:12px;">
             <button class="btn btn-mint btn-lg" onclick="submitWritingGrade('${taskType}')">🏆 Chấm bài theo 4 tiêu chí IELTS</button>
           </div>
@@ -2665,6 +2672,7 @@ function renderWritingTool(taskType) {
       </aside>
     </div>
   `;
+  updateWritingWordCount(minW);
 }
 
 function updateWritingWordCount(minW) {
@@ -2942,7 +2950,7 @@ async function submitSpeakingTool() {
   const transcript = (document.getElementById("sp-answer-box")?.value || "").trim();
   const hasBlob = !!state.lastUserAudioBlob;
   if (!sp || (!transcript && !hasBlob)) { showToast("Hãy ghi âm hoặc nhập câu trả lời trước nhé!"); return; }
-  const promptSummary = `${sp.examiner_intro}\n${(sp.questions || []).join("\n")}`;
+  const promptSummary = [sp.examiner_intro, ...(sp.questions || []), ...(sp.cue_card_bullets || [])].filter(Boolean).join("\n");
   try {
     let res;
     if (hasBlob) {
@@ -2968,12 +2976,12 @@ async function submitSpeakingTool() {
       ["Fluency & Coherence", c.fluency_coherence, cm.fluency_coherence],
       ["Lexical Resource", c.lexical_resource, cm.lexical_resource],
       ["Grammatical Range", c.grammatical_range, cm.grammatical_range],
-      ["Pronunciation", c.pronunciation_naturalness, cm.pronunciation_naturalness],
+      ...(res.graded_from_audio ? [["Pronunciation", c.pronunciation_naturalness, cm.pronunciation_naturalness]] : []),
     ];
     document.getElementById("sp-tool-result").innerHTML = `
       <div class="card" style="border-color:var(--mint);">
         <div class="card-head">
-          <h3>🏆 Kết quả Speaking (${esc(sp.part)})</h3>
+          <h3>${res.graded_from_audio ? "Kết quả bài nói" : "Ước lượng từ bản chép lời"} · ${esc(sp.part)}</h3>
           <span class="status-pill mint" style="font-size:17px;padding:7px 16px;">Band ${Number(res.overall_band).toFixed(1)}</span>
         </div>
         <div class="grid-2">
@@ -3586,6 +3594,11 @@ document.getElementById("btn-change-pw")?.addEventListener("click", async () => 
 document.getElementById("btn-logout-account")?.addEventListener("click", async () => {
   await api("/api/auth/logout", { method: "POST" });
   closeModal("settings-modal");
+  for (const key of Object.keys(writingDrafts)) delete writingDrafts[key];
+  state.writingData = {taskType:"Task 2", prompt:""};
+  state.speakingData = null;
+  if (state.lastUserAudioUrl) URL.revokeObjectURL(state.lastUserAudioUrl);
+  state.lastUserAudioBlob = state.lastUserAudioUrl = null;
   state.curriculum = null;
   await loadHome();
   showToast("Đã đăng xuất khỏi tài khoản.");

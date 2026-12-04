@@ -48,6 +48,7 @@ from app.database import (
     authenticate_user,
     bank_add,
     bank_by_seed_keys,
+    persist_exam_attempt,
     bank_get,
     bank_list,
     bank_pick,
@@ -843,13 +844,14 @@ def grade_practice_exam(number: int, answers: dict[str, str]):
 def save_practice_exam_result(
     number: int,
     answers: dict[str, str],
+    request: Request,
     user: dict[str, Any] = Depends(require_user),
 ) -> dict[str, Any]:
     if not 1 <= number <= 5:
         raise HTTPException(status_code=404, detail="Không tìm thấy bộ luyện thi")
     scores = mark_exam(number, answers)
     uid = user["id"]
-    saved_ids: dict[str, int] = {}
+    submissions = []
     bands: dict[str, float] = {}
     for skill in ("listening", "reading"):
         res = scores[skill]
@@ -858,7 +860,7 @@ def save_practice_exam_result(
             continue
         band = estimate_objective_band(res["correct"], len(res["details"]) or 40)
         bands[skill] = band
-        saved_ids[skill] = record_submission(
+        submissions.append(dict(
             skill=skill,
             subtype=f"Practice Exam {number}",
             title=f"Bộ luyện thi {number} · {skill.title()} ({res['correct']}/40)",
@@ -872,12 +874,14 @@ def save_practice_exam_result(
                 "total": len(res["details"]),
                 "summary_vi": f"Bộ {number} ({skill.title()}): đúng {res['correct']}/40 câu (~Band {band:.1f}).",
             },
-            user_id=uid,
-        )
-    if not saved_ids:
+        ))
+    if not submissions:
         raise HTTPException(status_code=400, detail="Bạn cần trả lời ít nhất 1 câu Listening hoặc Reading trước khi lưu kết quả.")
-    xp = add_xp(25, user_id=uid)
-    return {"ok": True, "saved_ids": saved_ids, "bands": bands, "xp": xp}
+    attempt = request.headers.get("X-Exam-Attempt") or hashlib.sha256(
+        json.dumps(answers, sort_keys=True).encode()).hexdigest()
+    if len(attempt) > 80:
+        raise HTTPException(status_code=400, detail="Mã lượt thi không hợp lệ.")
+    return persist_exam_attempt(uid, number, attempt, submissions, bands)
 
 
 @app.get("/api/bank/{bank_id}")
@@ -1653,3 +1657,89 @@ def api_get_notes(user: dict[str, Any] | None = Depends(get_optional_user)) -> d
 def api_save_notes(payload: StudyNotesPayload, user: dict[str, Any] = Depends(require_user)) -> dict[str, Any]:
     saved = save_study_notes(payload.notes, user_id=user["id"])
     return {"notes": saved}
+
+
+# Classroom progression is independent of the optional weekly practice schedule.
+from app import class_course as course
+
+
+@app.get("/api/classes")
+def class_overview(user=Depends(get_optional_user)):
+    if user:
+        with course.progress(user["id"]) as state:
+            return {"classes": course.catalog(), "state": state}
+    return {"classes": course.catalog(), "state": course.fresh()}
+
+
+@app.post("/api/classes/{level}/lessons/{lesson}")
+def class_mark_lesson(level: int, lesson: int, user=Depends(require_user)):
+    with course.progress(user["id"]) as state:
+        if not 1 <= level <= 4 or level != state["level"] or state["complete"]:
+            raise HTTPException(409, "Lớp này chưa mở hoặc đã hoàn thành.")
+        if not 0 <= lesson < len(course.LEVELS[level-1][3]):
+            raise HTTPException(404,"Không tìm thấy bài học.")
+        if lesson not in state["lessons"]:
+            state["lessons"].append(lesson)
+        return state
+
+
+@app.get("/api/classes/{level}/test/{skill}")
+def class_test(level: int, skill: str, user=Depends(require_user)):
+    with course.progress(user["id"]) as state:
+        version=state["tries"].get(skill,0)
+        course.check(state,level,skill,version)
+    ex=course.exercise(user["id"],level,skill,version)
+    for question in ex.get("questions",[]):
+        question.pop("answer")
+    return {**ex,"version":version}
+
+
+@app.post("/api/classes/{level}/test/{skill}")
+def class_grade(level: int, skill: str, version: int=Form(...), answer: str=Form(""),
+                skip: bool=Form(False), audio: UploadFile | None=File(None), user=Depends(require_user)):
+    uid=user["id"]
+    with course.progress(uid) as state:
+        course.check(state,level,skill,version)
+    ex=course.exercise(uid,level,skill,version)
+    if skip and not level:
+        result={"score":0,"tip":"Hãy bắt đầu với bài hướng dẫn của kỹ năng này."}
+    elif skill in ("reading","listening"):
+        try:
+            choices=json.loads(answer)
+        except ValueError:
+            choices=None
+        qs=ex["questions"]
+        if not isinstance(choices,list) or len(choices)!=len(qs) or any(v not in q["options"] for v,q in zip(choices,qs)):
+            raise HTTPException(400,"Chọn một đáp án cho từng câu.")
+        correct=sum(v==q["answer"] for v,q in zip(choices,qs))
+        result={"score":round(100*correct/len(qs)), "tip":f"Đúng {correct}/{len(qs)} câu."}
+    else:
+        mime=""
+        if skill=="speaking":
+            mime=(audio.content_type or "").split(";")[0] if audio else ""
+            mime={"audio/mp4":"audio/m4a","audio/x-wav":"audio/wav","audio/mpeg":"audio/mp3"}.get(mime,mime)
+            if mime not in ("audio/m4a","audio/webm","audio/wav","audio/ogg","audio/mp3"):
+                raise HTTPException(400,"Chọn bản ghi âm WAV, WebM, OGG, MP3 hoặc M4A.")
+            response=audio.file.read(8*1024*1024+1)
+            if not 100<len(response)<=8*1024*1024:
+                raise HTTPException(400,"Chọn bản ghi có âm thanh, tối đa 8 MB.")
+        else:
+            response=answer.strip()
+            if not 1<=len(response)<=4000:
+                raise HTTPException(400,"Nhập bài viết tối đa 4.000 ký tự.")
+        _check_ai_access(user)
+        try:
+            result=course.evaluate_product(engine,level,skill,ex["prompt"],response,mime)
+        except Exception as exc:
+            _handle_gemini_error(exc)
+    with course.progress(uid) as state:
+        course.check(state,level,skill,version)
+        course.apply_score(state,skill,result)
+        return state
+
+@app.get("/api/classes/{level}/practice")
+def class_practice(level: int, user=Depends(require_user)):
+    with course.progress(user["id"]) as state:
+        if not 1 <= level <= state["level"]:
+            raise HTTPException(409, "Bài học của lớp này chưa mở.")
+    return course.PRACTICE[level-1]

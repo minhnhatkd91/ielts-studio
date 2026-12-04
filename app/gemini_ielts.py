@@ -140,7 +140,7 @@ class IeltsGeminiEngine:
             self._model,
             "gemini-3.5-flash-lite",
             "gemini-3.1-flash-lite",
-            "gemini-4-argon",
+            "gemini-4-carbon",
             "gemini-4-hydrogen",
         ]
         seen: set[str] = set()
@@ -200,7 +200,7 @@ class IeltsGeminiEngine:
                 return _parse_json_output(interaction.output_text or "{}")
             except Exception as exc:
                 last_exc = exc
-                if self._is_rate_limit_or_unavailable(exc):
+                if self._is_rate_limit_or_unavailable(exc) or ("404" in str(exc) and "model" in str(exc).lower()):
                     self._mark_rate_limited(model_name, exc)
                     continue
                 raise

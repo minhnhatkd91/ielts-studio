@@ -785,12 +785,13 @@ def record_submission(
     criteria: dict[str, Any],
     feedback: dict[str, Any],
     user_id: int = 1,
+    *, connection: Any = None,
 ) -> int:
     """Save a graded exercise for user_id and update that user's rolling bands."""
     rounded = round_ielts_band(band_score)
     now = _now_str()
 
-    with _connect() as conn:
+    with (_connect() if connection is None else contextlib.nullcontext(connection)) as conn:
         _touch_streak(conn, user_id)
         cur = conn.execute(
             """
@@ -840,8 +841,42 @@ def record_submission(
             if available:
                 overall = round_ielts_band(sum(available) / len(available))
                 conn.execute("UPDATE users SET overall_band = ? WHERE id = ?", (overall, user_id))
-        conn.commit()
+        if connection is None:
+            conn.commit()
     return sub_id
+
+
+
+def persist_exam_attempt(user_id, number, attempt, submissions, bands):
+    key = f"practice_exam:{number}:{attempt}"
+    with _connect() as conn:
+        claimed = conn.execute(
+            "INSERT INTO user_kv (user_id,key,value) VALUES (?,?,?) "
+            "ON CONFLICT(user_id,key) DO NOTHING", (user_id, key, "{}"))
+        if claimed.rowcount == 0:
+            row = conn.execute("SELECT value FROM user_kv WHERE user_id=? AND key=?",
+                               (user_id, key)).fetchone()
+            return {**json.loads(row["value"]), "already_saved": True}
+        ids = {item["skill"]: record_submission(**item, user_id=user_id, connection=conn)
+               for item in submissions}
+        conn.execute("INSERT INTO user_kv (user_id,key,value) VALUES (?,'user_xp','25') "
+                     "ON CONFLICT(user_id,key) DO UPDATE SET value = "
+                     "CAST(CAST(user_kv.value AS INTEGER) + 25 AS TEXT)", (user_id,))
+        xp = conn.execute("SELECT value FROM user_kv WHERE user_id=? AND key='user_xp'",
+                          (user_id,)).fetchone()
+        today = datetime.date.today().isoformat()
+        row = conn.execute("SELECT value FROM user_kv WHERE user_id=? AND key='active_dates'",
+                           (user_id,)).fetchone()
+        dates = json.loads(row["value"]) if row else []
+        if today not in dates:
+            conn.execute("INSERT INTO user_kv (user_id,key,value) VALUES (?,'active_dates',?) "
+                         "ON CONFLICT(user_id,key) DO UPDATE SET value=excluded.value",
+                         (user_id, json.dumps((dates + [today])[-60:])))
+        result = {"ok": True, "saved_ids": ids, "bands": bands, "xp": int(xp["value"])}
+        conn.execute("UPDATE user_kv SET value=? WHERE user_id=? AND key=?",
+                     (json.dumps(result), user_id, key))
+        conn.commit()
+        return {**result, "already_saved": False}
 
 
 def get_submissions(skill: str | None = None, limit: int = 40, user_id: int = 1) -> list[dict[str, Any]]:
