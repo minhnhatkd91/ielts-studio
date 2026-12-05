@@ -611,8 +611,8 @@ def register_user(
     uname = (username or "").strip().lower()
     if not USERNAME_RE.match(uname):
         raise ValueError("Tên đăng nhập phải dài 3–24 ký tự, bắt đầu bằng chữ/số và chỉ gồm a-z, 0-9, ., _, -.")
-    if len(password or "") < 6:
-        raise ValueError("Mật khẩu cần ít nhất 6 ký tự.")
+    if not password:
+        raise ValueError("Mật khẩu không được để trống.")
     name = (display_name or "").strip() or uname
     exam = exam_type if exam_type in ("Academic", "General Training") else "Academic"
     band = round_ielts_band(target_band)
@@ -652,8 +652,8 @@ def authenticate_user(username: str, password: str) -> dict[str, Any] | None:
 
 
 def change_user_password(user_id: int, current_password: str, new_password: str) -> None:
-    if len(new_password or "") < 6:
-        raise ValueError("Mật khẩu mới cần ít nhất 6 ký tự.")
+    if not new_password:
+        raise ValueError("Mật khẩu mới không được để trống.")
     with _connect() as conn:
         row = conn.execute("SELECT password_hash FROM users WHERE id = ?", (user_id,)).fetchone()
         if not row:

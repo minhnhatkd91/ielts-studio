@@ -50,3 +50,15 @@ class ExamAttemptTests(unittest.TestCase):
             _handle_gemini_error(exc)
         self.assertEqual(ctx.exception.status_code, 503)
         self.assertIn("US Oregon", str(ctx.exception.detail))
+
+    def test_flexible_password_registration_and_change(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(db, "DB_PATH", Path(directory) / "test_pw.db"), patch.object(db, "is_postgres", return_value=False):
+            db.init_db()
+            with self.assertRaises(ValueError):
+                db.register_user("shortuser", "")
+            user = db.register_user("shortuser", "123")
+            self.assertIsNotNone(db.authenticate_user("shortuser", "123"))
+            db.change_user_password(user["id"], "123", "1")
+            self.assertIsNotNone(db.authenticate_user("shortuser", "1"))
+            with self.assertRaises(ValueError):
+                db.change_user_password(user["id"], "1", "")
