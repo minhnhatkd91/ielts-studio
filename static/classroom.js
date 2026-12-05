@@ -100,6 +100,21 @@ function classScores(scores) {
   return Object.entries(scores).map(([skill, s]) => `<li><b>${classSkills[skill]} · ${s.score}/100</b> — ${esc(s.tip)}</li>`).join("");
 }
 
+async function resetClassTest(button) {
+  if (!state.auth.authenticated) return openAuthModal("login");
+  if (!confirm("Đặt lại kết quả xếp lớp và tiến độ lớp hiện tại để làm lại bài test đầu vào mới?")) return;
+  if (button) button.disabled = true;
+  try {
+    classData.state = await api("/api/classes/reset", {method:"POST"});
+    endClassQuestion();
+    drawClasses();
+    showToast("Đã đặt lại kết quả — bạn có thể làm bài xếp lớp mới!");
+  } catch (err) {
+    showToast(err.message);
+    if (button) button.disabled = false;
+  }
+}
+
 function renderClassResult(report, pending) {
   const {state:s, classes}=classData;
   const target=classes[s.level-1];
@@ -116,7 +131,10 @@ function renderClassResult(report, pending) {
     <h3>${s.complete?"Đã hoàn thành khóa học":(placement?"Lớp được xếp":passed?"Lớp tiếp theo":"Tiếp tục ôn")+" · Lớp "+s.level+" · "+esc(target.name)}</h3>
     <p>${reason} ${esc(target.goal)}</p>
     ${placement?`<details><summary>Cách xếp lớp</summary><p>Lớp 2 cần trung bình 40 và từng kỹ năng 25. Lớp 3 cần 60 và 40. Lớp 4 cần 80 và 60. Các trường hợp còn lại bắt đầu ở lớp 1.</p></details>`:""}
-    <button class="btn btn-mint" id="enter-assigned-class">${s.complete?"Về lớp đã hoàn thành":"Vào học lớp "+s.level} →</button>`;
+    <div class="btn-group mt-sm">
+      <button class="btn btn-mint" id="enter-assigned-class">${s.complete?"Về lớp đã hoàn thành":"Vào học lớp "+s.level} →</button>
+      <button class="btn btn-ghost" onclick="resetClassTest(this)">Làm lại bài xếp lớp</button>
+    </div>`;
   document.getElementById("enter-assigned-class").onclick=async e=>{
     const button=e.currentTarget; button.disabled=true;
     try {if(pending)classData.state=await api("/api/classes/result/"+pending+"/open",{method:"POST"});drawClasses();}
@@ -192,7 +210,7 @@ function drawClasses() {
         </div>
       </details>`;
     }).join("")}</div>
-    ${s.history.length ? '<button class="btn btn-ghost" id="class-last-result">Xem kết quả gần nhất</button>' : ""}`;
+    ${(s.history.length || assigned || Object.keys(s.scores).length) ? `<div class="btn-group mt-sm">${s.history.length ? '<button class="btn btn-ghost" id="class-last-result">Xem kết quả gần nhất</button>' : ""}<button class="btn btn-ghost" onclick="resetClassTest(this)">Làm lại bài xếp lớp</button></div>` : ""}`;
   document.getElementById("class-last-result")?.addEventListener("click",()=>renderClassResult(s.history.at(-1),null));
 }
 

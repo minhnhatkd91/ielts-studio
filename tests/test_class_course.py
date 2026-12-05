@@ -53,6 +53,29 @@ class ClassroomTests(unittest.TestCase):
         entry_writing = c.exercise(5, 0, "writing", 0)
         self.assertEqual(entry_writing["title"], "Thói quen cuối tuần của bạn")
 
+    def test_reset_endpoint_clears_progress(self):
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        from fastapi.testclient import TestClient
+        from app import database as db
+        from app.server import app
+
+        with tempfile.TemporaryDirectory() as directory, patch.object(db, "DB_PATH", Path(directory) / "reset.db"), patch.object(db, "is_postgres", return_value=False):
+            db.init_db()
+            client = TestClient(app)
+            self.assertEqual(client.post("/api/auth/register", json={"username": "resetqa", "password": "1"}).status_code, 200)
+            for skill in c.SKILLS:
+                ex = client.get(f"/api/classes/0/test/{skill}").json()
+                resp = client.post(f"/api/classes/0/test/{skill}", data={"version": ex["version"], "skip": "true"})
+                self.assertEqual(resp.status_code, 200)
+            placed = client.get("/api/classes").json()["state"]
+            self.assertEqual(placed["level"], 1)
+            self.assertTrue(placed.get("pending_result"))
+            reset = client.post("/api/classes/reset")
+            self.assertEqual(reset.status_code, 200)
+            self.assertEqual(reset.json(), c.fresh())
+
     def test_evaluate_product_resilient_scores(self):
         class StubEngine:
             def __init__(self, responses):

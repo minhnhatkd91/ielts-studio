@@ -1777,3 +1777,11 @@ def open_class_result(receipt: str, user=Depends(require_user)):
         if state.get("pending_result")==receipt:
             del state["pending_result"]
         return state
+
+
+@app.post("/api/classes/reset")
+def reset_class_progress(user=Depends(require_user)):
+    with course.progress(user["id"]) as state:
+        state.clear()
+        state.update(course.fresh())
+        return state
