@@ -2,6 +2,7 @@ services:
   - type: web
     name: ielts-studio
     runtime: docker
+    region: oregon
     plan: free
     healthCheckPath: /api/health
     envVars:

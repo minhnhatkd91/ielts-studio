@@ -38,3 +38,15 @@ class ExamAttemptTests(unittest.TestCase):
             db.seed_bank_if_needed(updated)
             row = db.bank_by_seed_keys([SEED_ITEMS[0]["seed_key"]])[SEED_ITEMS[0]["seed_key"]]
             self.assertEqual(row["title"], "Updated Title")
+
+    def test_gemini_location_error_mapped_cleanly(self):
+        from fastapi import HTTPException
+        from app.server import _handle_gemini_error
+
+        exc = RuntimeError(
+            "Error code: 400 - {'error': {'message': 'User location is not supported for the API use.', 'code': 'invalid_request'}}"
+        )
+        with self.assertRaises(HTTPException) as ctx:
+            _handle_gemini_error(exc)
+        self.assertEqual(ctx.exception.status_code, 503)
+        self.assertIn("US Oregon", str(ctx.exception.detail))

@@ -450,6 +450,11 @@ def _handle_gemini_error(exc: Exception) -> None:
             else msg
         )
         raise HTTPException(status_code=400, detail=detail)
+    if "location is not supported" in low or "user location" in low:
+        raise HTTPException(
+            status_code=503,
+            detail="Máy chủ AI hiện tại bị Google giới hạn vùng IP. Vui lòng chạy trên region được hỗ trợ (như US Oregon) hoặc thử lại sau.",
+        )
     if "429" in low or "rate limit" in low or "too_many_requests" in low or "quota" in low:
         raise HTTPException(
             status_code=429,
