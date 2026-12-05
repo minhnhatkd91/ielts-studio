@@ -7,9 +7,12 @@ import datetime
 import hashlib
 import hmac
 import json
+import queue
 import re
 import secrets
 import sqlite3
+import threading
+import time
 from pathlib import Path
 from typing import Any, Iterator
 
@@ -100,13 +103,60 @@ class _PgCompatConn:
         self._conn.close()
 
 
+_PG_POOL_LOCK = threading.Lock()
+_PG_POOL: queue.LifoQueue[tuple[Any, float]] = queue.LifoQueue(maxsize=6)
+_PG_POOL_URL = ""
+_VOCAB_SCHEMA_VERIFIED: set[tuple[bool, str]] = set()
+
+
+def _pg_discard(raw: Any) -> None:
+    try:
+        raw.close()
+    except Exception:
+        pass
+
+
+def _pg_acquire(url: str) -> Any:
+    global _PG_POOL_URL
+    with _PG_POOL_LOCK:
+        if _PG_POOL_URL != url:
+            while True:
+                try:
+                    old_raw, _ = _PG_POOL.get_nowait()
+                    _pg_discard(old_raw)
+                except queue.Empty:
+                    break
+            _PG_POOL_URL = url
+
+    now = time.monotonic()
+    while True:
+        try:
+            raw, last_used = _PG_POOL.get_nowait()
+        except queue.Empty:
+            break
+        if getattr(raw, "closed", True) or getattr(raw, "broken", False) or (now - last_used) > 240:
+            _pg_discard(raw)
+            continue
+        if (now - last_used) > 30:
+            try:
+                raw.execute("SELECT 1")
+                raw.rollback()
+            except Exception:
+                _pg_discard(raw)
+                continue
+        return raw
+
+    import psycopg
+    from psycopg.rows import dict_row
+
+    return psycopg.connect(url, row_factory=dict_row, connect_timeout=15)
+
+
 @contextlib.contextmanager
 def _connect() -> Iterator[Any]:
     if is_postgres():
-        import psycopg
-        from psycopg.rows import dict_row
-
-        raw = psycopg.connect(get_database_url(), row_factory=dict_row, connect_timeout=15)
+        url = get_database_url()
+        raw = _pg_acquire(url)
         conn = _PgCompatConn(raw)
         try:
             yield conn
@@ -115,9 +165,23 @@ def _connect() -> Iterator[Any]:
                 raw.rollback()
             except Exception:
                 pass
+            if getattr(raw, "closed", True) or getattr(raw, "broken", False):
+                _pg_discard(raw)
+            else:
+                try:
+                    _PG_POOL.put_nowait((raw, time.monotonic()))
+                except queue.Full:
+                    _pg_discard(raw)
             raise
-        finally:
-            conn.close()
+        else:
+            try:
+                if not getattr(raw, "closed", True) and not getattr(raw, "broken", False):
+                    raw.rollback()
+                    _PG_POOL.put_nowait((raw, time.monotonic()))
+                else:
+                    _pg_discard(raw)
+            except Exception:
+                _pg_discard(raw)
         return
 
     conn = sqlite3.connect(str(DB_PATH), timeout=15.0)
@@ -180,6 +244,15 @@ def _now_str() -> str:
 
 
 def _init_postgres_schema(conn: _PgCompatConn) -> None:
+    existing_tables = {
+        str(r["table_name"])
+        for r in conn.execute(
+            "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'"
+        ).fetchall()
+    }
+    required_tables = {"users", "submissions", "vocab_items", "exercise_bank", "app_kv", "user_kv", "ai_usage"}
+    if required_tables.issubset(existing_tables):
+        return
     statements = [
         """
         CREATE TABLE IF NOT EXISTS users (
@@ -383,14 +456,24 @@ def init_db() -> None:
             )
 
         # Ensure columns on older databases
-        sub_cols = _get_table_columns(conn, "submissions")
+        if pg:
+            col_rows = conn.execute(
+                "SELECT table_name, column_name FROM information_schema.columns "
+                "WHERE table_schema = 'public' AND table_name IN ('submissions', 'vocab_items')"
+            ).fetchall()
+            sub_cols = {str(r["column_name"]) for r in col_rows if r["table_name"] == "submissions"}
+            voc_cols = {str(r["column_name"]) for r in col_rows if r["table_name"] == "vocab_items"}
+        else:
+            sub_cols = _get_table_columns(conn, "submissions")
+            voc_cols = _get_table_columns(conn, "vocab_items")
         if "user_id" not in sub_cols:
             conn.execute("ALTER TABLE submissions ADD COLUMN user_id INTEGER NOT NULL DEFAULT 1")
-        conn.execute("CREATE INDEX IF NOT EXISTS idx_submissions_user ON submissions (user_id, id)")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_submissions_user ON submissions (user_id, id)")
 
-        voc_cols = _get_table_columns(conn, "vocab_items")
+        added_voc_col = False
         if "user_id" not in voc_cols:
             conn.execute("ALTER TABLE vocab_items ADD COLUMN user_id INTEGER NOT NULL DEFAULT 1")
+            added_voc_col = True
         if "pos_vi" not in voc_cols:
             conn.execute("ALTER TABLE vocab_items ADD COLUMN pos_vi TEXT NOT NULL DEFAULT 'COLLOCATION'")
         if "usage_vi" not in voc_cols:
@@ -403,7 +486,9 @@ def init_db() -> None:
             conn.execute("ALTER TABLE vocab_items ADD COLUMN repetitions INTEGER NOT NULL DEFAULT 0")
         if "next_review_at" not in voc_cols:
             conn.execute("ALTER TABLE vocab_items ADD COLUMN next_review_at TEXT")
-        conn.execute("CREATE INDEX IF NOT EXISTS idx_vocab_user ON vocab_items (user_id, mastered, id)")
+        if not pg or added_voc_col:
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_vocab_user ON vocab_items (user_id, mastered, id)")
+        _VOCAB_SCHEMA_VERIFIED.add((pg, "pg" if pg else str(DB_PATH)))
 
         # Migrate legacy single-user row into users(id=1) if users is empty
         user_count = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
@@ -1393,23 +1478,39 @@ def bank_stats() -> dict[str, Any]:
 
 
 def seed_bank_if_needed(seed_items: list[dict[str, Any]]) -> int:
+    sig_parts = []
+    prepared: list[tuple[dict[str, Any], dict[str, Any], str, str, str]] = []
+    for item in seed_items:
+        clean = clean_payload(item["payload"])
+        title, topic = derive_bank_meta(item["skill"], item["subtype"], clean)
+        new_json = json.dumps(clean, ensure_ascii=False)
+        sig_parts.append(
+            f"{item['seed_key']}|{item['skill']}|{item['subtype']}|{title}|{clean.get('level','')}|{clean.get('word_count','')}"
+        )
+        prepared.append((item, clean, title, topic, new_json))
+    expected_sig = hashlib.sha256("\n".join(sig_parts).encode("utf-8")).hexdigest()[:24]
+
     with _connect() as conn:
+        sig_row = conn.execute("SELECT value FROM app_kv WHERE key = 'seed_bank_sig'").fetchone()
+        cnt_row = conn.execute("SELECT COUNT(*) FROM exercise_bank WHERE seed_key IS NOT NULL").fetchone()
+        existing_sig = sig_row["value"] if sig_row else ""
+        seeded_count = int(cnt_row[0]) if cnt_row else 0
+        if existing_sig == expected_sig and seeded_count >= len(seed_items):
+            return 0
+
         existing = {
             r["seed_key"]: (int(r["id"]), r["title"], r["payload_json"])
             for r in conn.execute(
                 "SELECT id, seed_key, title, payload_json FROM exercise_bank WHERE seed_key IS NOT NULL"
             ).fetchall()
         }
-    added = 0
-    for item in seed_items:
-        key = item["seed_key"]
-        clean = clean_payload(item["payload"])
-        title, topic = derive_bank_meta(item["skill"], item["subtype"], clean)
-        new_json = json.dumps(clean, ensure_ascii=False)
-        if key in existing:
-            row_id, old_title, old_json = existing[key]
-            if old_title != title:
-                with _connect() as conn:
+        added = 0
+        now = _now_str()
+        for item, clean, title, topic, new_json in prepared:
+            key = item["seed_key"]
+            if key in existing:
+                row_id, old_title, old_json = existing[key]
+                if old_title != title:
                     conn.execute(
                         """
                         UPDATE exercise_bank
@@ -1419,26 +1520,35 @@ def seed_bank_if_needed(seed_items: list[dict[str, Any]]) -> int:
                         """,
                         (item["skill"], item["subtype"], title, topic, new_json, row_id),
                     )
-                    conn.commit()
-            else:
-                # Preserve existing generated audio_url if present while syncing new metadata like level/word_count
-                try:
-                    old_obj = json.loads(old_json or "{}")
-                except Exception:
-                    old_obj = {}
-                if old_obj.get("level") != clean.get("level") or old_obj.get("word_count") != clean.get("word_count"):
-                    merged = dict(clean)
-                    if old_obj.get("audio_url"):
-                        merged["audio_url"] = old_obj["audio_url"]
-                    with _connect() as conn:
+                else:
+                    try:
+                        old_obj = json.loads(old_json or "{}")
+                    except Exception:
+                        old_obj = {}
+                    if old_obj.get("level") != clean.get("level") or old_obj.get("word_count") != clean.get("word_count"):
+                        merged = dict(clean)
+                        if old_obj.get("audio_url"):
+                            merged["audio_url"] = old_obj["audio_url"]
                         conn.execute(
                             "UPDATE exercise_bank SET payload_json = ? WHERE id = ?",
                             (json.dumps(merged, ensure_ascii=False), row_id),
                         )
-                        conn.commit()
-            continue
-        bank_add(item["skill"], item["subtype"], item["payload"], source="seed", seed_key=key)
-        added += 1
+                continue
+            conn.execute(
+                """
+                INSERT INTO exercise_bank
+                    (skill, subtype, title, topic, payload_json, source, seed_key, times_served, last_served_at, created_at)
+                VALUES (?, ?, ?, ?, ?, 'seed', ?, 0, NULL, ?)
+                """,
+                (item["skill"], item["subtype"], title, topic, new_json, key, now),
+            )
+            added += 1
+        conn.execute(
+            "INSERT INTO app_kv (key, value) VALUES ('seed_bank_sig', ?) "
+            "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            (expected_sig,),
+        )
+        conn.commit()
     return added
 
 
@@ -1514,6 +1624,10 @@ GROWTH_STAGES: list[dict[str, Any]] = [
 
 
 def _ensure_vocab_extra_columns() -> None:
+    pg = is_postgres()
+    cache_key = (pg, "pg" if pg else str(DB_PATH))
+    if cache_key in _VOCAB_SCHEMA_VERIFIED:
+        return
     with _connect() as conn:
         cols = _get_table_columns(conn, "vocab_items")
         if "user_id" not in cols:
@@ -1531,6 +1645,7 @@ def _ensure_vocab_extra_columns() -> None:
         if "next_review_at" not in cols:
             conn.execute("ALTER TABLE vocab_items ADD COLUMN next_review_at TEXT")
         conn.commit()
+    _VOCAB_SCHEMA_VERIFIED.add(cache_key)
 
 
 def _record_today_active(user_id: int = 1) -> list[str]:

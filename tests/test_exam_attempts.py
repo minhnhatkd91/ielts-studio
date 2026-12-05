@@ -25,3 +25,16 @@ class ExamAttemptTests(unittest.TestCase):
             self.assertEqual(len(db.get_submissions()), 1)
             result = db.persist_exam_attempt(1, 1, "next", [item], {})
             self.assertEqual(result["xp"], 50)
+
+    def test_seed_signature_skip_and_resync(self):
+        from app.seed_bank import SEED_ITEMS
+
+        with tempfile.TemporaryDirectory() as directory, patch.object(db, "DB_PATH", Path(directory) / "test_seed.db"), patch.object(db, "is_postgres", return_value=False):
+            db.init_db()
+            first = db.seed_bank_if_needed(SEED_ITEMS)
+            self.assertEqual(first, len(SEED_ITEMS))
+            self.assertEqual(db.seed_bank_if_needed(SEED_ITEMS), 0)
+            updated = [dict(SEED_ITEMS[0], payload={**SEED_ITEMS[0]["payload"], "title": "Updated Title"})] + list(SEED_ITEMS[1:])
+            db.seed_bank_if_needed(updated)
+            row = db.bank_by_seed_keys([SEED_ITEMS[0]["seed_key"]])[SEED_ITEMS[0]["seed_key"]]
+            self.assertEqual(row["title"], "Updated Title")
