@@ -49,3 +49,36 @@ class ClassroomTests(unittest.TestCase):
                         self.assertIn(q["answer"],q["options"])
                 if level: self.assertNotEqual(ex,c.exercise(5,level,skill,1))
 
+    def test_evaluate_product_resilient_scores(self):
+        class StubEngine:
+            def __init__(self, responses):
+                self.responses = list(responses)
+                self.calls = 0
+
+            def _create_json(self, data, schema, instruction):
+                self.calls += 1
+                return self.responses.pop(0)
+
+            def transcribe_audio_bytes(self, audio_bytes, suffix=".webm"):
+                return "My name is Nhat and I like studying at home."
+
+        res_float = c.evaluate_product(
+            StubEngine([{"task": 12.5, "vocabulary": "15", "grammar": 18.0, "delivery": 14, "tip": "Tốt"}]),
+            0, "writing", "Prompt", "Hello", "",
+        )
+        self.assertEqual(res_float["score"], 59)
+
+        res_100 = c.evaluate_product(
+            StubEngine([{"task": 60, "vocabulary": 70, "grammar": 65, "delivery": 65, "tip": "Khá"}]),
+            0, "speaking", "Prompt", b"RIFF" + b"\x00" * 200, "audio/webm",
+        )
+        self.assertEqual(res_100["score"], 65)
+
+        eng_fallback = StubEngine([
+            {"task": None, "vocabulary": 10, "grammar": 10, "delivery": 10},
+            {"task": 14, "vocabulary": 14, "grammar": 13, "delivery": 15, "tip": "Nói chậm hơn"},
+        ])
+        res_fb = c.evaluate_product(eng_fallback, 0, "speaking", "Prompt", b"RIFF" + b"\x00" * 200, "audio/webm")
+        self.assertEqual(eng_fallback.calls, 2)
+        self.assertEqual(res_fb["score"], 56)
+

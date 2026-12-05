@@ -1733,8 +1733,11 @@ def class_grade(level: int, skill: str, version: int=Form(...), answer: str=Form
     else:
         mime=""
         if skill=="speaking":
-            mime=(audio.content_type or "").split(";")[0] if audio else ""
-            mime={"audio/mp4":"audio/m4a","audio/x-wav":"audio/wav","audio/mpeg":"audio/mp3"}.get(mime,mime)
+            mime=(audio.content_type or "").split(";")[0].strip().lower() if audio else ""
+            mime={"audio/mp4":"audio/m4a","audio/x-m4a":"audio/m4a","audio/x-wav":"audio/wav","audio/mpeg":"audio/mp3","video/webm":"audio/webm"}.get(mime,mime)
+            if mime in ("","application/octet-stream") and audio and audio.filename:
+                ext=audio.filename.rsplit(".",1)[-1].lower() if "." in audio.filename else ""
+                mime={"weba":"audio/webm","webm":"audio/webm","wav":"audio/wav","ogg":"audio/ogg","mp3":"audio/mp3","m4a":"audio/m4a"}.get(ext,mime)
             if mime not in ("audio/m4a","audio/webm","audio/wav","audio/ogg","audio/mp3"):
                 raise HTTPException(400,"Chọn bản ghi âm WAV, WebM, OGG, MP3 hoặc M4A.")
             response=audio.file.read(8*1024*1024+1)
