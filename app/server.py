@@ -1708,6 +1708,9 @@ def class_test(level: int, skill: str, user=Depends(require_user)):
     ex=course.exercise(user["id"],level,skill,version)
     for question in ex.get("questions",[]):
         question.pop("answer")
+    if skill=="listening":
+        ex.pop("source",None)
+        ex["audio_url"]=f"/static/class-audio/l{level}-{version%2 if level else 0}.wav"
     return {**ex,"version":version}
 
 
@@ -1726,9 +1729,10 @@ def class_grade(level: int, skill: str, version: int=Form(...), answer: str=Form
         except ValueError:
             choices=None
         qs=ex["questions"]
-        if not isinstance(choices,list) or len(choices)!=len(qs) or any(v not in q["options"] for v,q in zip(choices,qs)):
+        if not isinstance(choices,list) or len(choices)!=len(qs) or any(not isinstance(v,str) or len(v)>200 or not v.strip() or (q["options"] and v not in q["options"]) for v,q in zip(choices,qs)):
             raise HTTPException(400,"Chọn một đáp án cho từng câu.")
-        correct=sum(v==q["answer"] for v,q in zip(choices,qs))
+        from app.gemini_ielts import matches_answer
+        correct=sum(matches_answer(v,q["answer"]) for v,q in zip(choices,qs))
         result={"score":round(100*correct/len(qs)), "tip":f"Đúng {correct}/{len(qs)} câu."}
     else:
         mime=""
@@ -1755,6 +1759,9 @@ def class_grade(level: int, skill: str, version: int=Form(...), answer: str=Form
     with course.progress(uid) as state:
         course.check(state,level,skill,version)
         course.apply_score(state,skill,result)
+        if state["level"]!=level or state["complete"] or len(state["scores"])==4:
+            import uuid
+            state["pending_result"]=uuid.uuid4().hex
         return state
 
 @app.get("/api/classes/{level}/practice")
@@ -1763,3 +1770,10 @@ def class_practice(level: int, user=Depends(require_user)):
         if not 1 <= level <= state["level"]:
             raise HTTPException(409, "Bài học của lớp này chưa mở.")
     return course.PRACTICE[level-1]
+
+@app.post("/api/classes/result/{receipt}/open")
+def open_class_result(receipt: str, user=Depends(require_user)):
+    with course.progress(user["id"]) as state:
+        if state.get("pending_result")==receipt:
+            del state["pending_result"]
+        return state

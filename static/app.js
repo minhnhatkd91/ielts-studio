@@ -168,7 +168,7 @@ function startAudioPoll(key, bankId, onUpdate) {
 // ------------------------------------------------------------------ Navigation & Views
 
 function switchView(viewName) {
-  if (viewName !== "home" && classPage) endClassQuestion();
+  if (viewName !== "classroom" && classPage) endClassQuestion();
   stopBrowserSpeech();
   if (viewName !== "exam" && typeof stopExamVoiceRecorder === "function") stopExamVoiceRecorder();
   state.view = viewName;
@@ -176,6 +176,7 @@ function switchView(viewName) {
   document.querySelectorAll(".view-section").forEach((s) => s.classList.toggle("active", s.id === `view-${viewName}`));
   window.scrollTo({ top: 0, behavior: "instant" });
 
+  if (viewName === "classroom") { if (classData) drawClasses(); else loadClasses(); }
   if (viewName === "home") loadHome();
   if (viewName === "roadmap") loadCurriculum().then(renderRoadmap);
   if (viewName === "review") loadReviewHub();

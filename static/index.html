@@ -16,6 +16,7 @@
 
       <nav class="nav-links" aria-label="Điều hướng chính">
         <button class="nav-tab active" data-view="home">Trang chủ</button>
+        <button class="nav-tab" data-view="classroom">Lớp của tôi</button>
         <button class="nav-tab" data-view="roadmap">Lộ trình</button>
         <button class="nav-tab" data-view="review">Ôn tập <span class="nav-count" id="nav-review-count">0</span></button>
         <button class="nav-tab" data-view="bank">Kho đề <span class="nav-count" id="nav-bank-count">203</span></button>
@@ -86,7 +87,7 @@
         <button class="btn btn-ghost" onclick="openRoadmapTrack('microskills')">Học theo dạng câu hỏi</button>
         <button class="btn btn-ghost" onclick="openPracticeExam()">Luyện thi có đồng hồ</button>
       </div>
-      <section id="classroom" class="card" aria-label="Lớp học"><h2>Lớp học của bạn</h2></section>
+      
       <section id="weekly-plan" class="card" aria-label="Kế hoạch học theo tuần">
         <div id="home-roadmap-list"></div>
         <details id="home-diagnosis-box" class="hidden"><summary>Nhận xét từ bài đầu vào</summary><p></p></details>
@@ -239,6 +240,7 @@
     </section>
 
     <!-- ==================== VIEW 2: LỘ TRÌNH (2-COLUMN STUDIO) ==================== -->
+    <section id="view-classroom" class="view-section"><section id="classroom" class="card" aria-label="Lớp học"><h2>Lớp học của bạn</h2></section></section>
     <section id="view-roadmap" class="view-section">
       <div><button class="btn btn-ghost" onclick="showWeeklyPlan()">Xem kế hoạch theo tuần →</button></div>
       <div style="display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;">
@@ -584,8 +586,8 @@
   <script src="/static/learning-path.js?v=26"></script>
   <script src="/static/writing-examples.js?v=26"></script>
   <script src="/static/weekly-plan.js?v=26"></script>
-  <script src="/static/classroom.js?v=5"></script>
-  <script src="/static/app.js?v=26"></script>
+  <script src="/static/classroom.js?v=9"></script>
+  <script src="/static/app.js?v=class6"></script>
   <script src="/static/practice-exam.js?v=26"></script>
 </body>
 </html>

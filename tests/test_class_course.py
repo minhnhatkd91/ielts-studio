@@ -44,10 +44,14 @@ class ClassroomTests(unittest.TestCase):
             for skill in c.SKILLS:
                 ex=c.exercise(5,level,skill,0)
                 if skill in ("reading","listening"):
-                    self.assertEqual(len(ex["questions"]),4)
+                    self.assertGreaterEqual(len(ex["questions"]),8)
+                    self.assertGreaterEqual(len(ex["source"].split()),120)
                     for q in ex["questions"]:
-                        self.assertIn(q["answer"],q["options"])
+                        self.assertTrue(q["answer"])
+                        if q["options"]: self.assertIn(q["answer"],q["options"])
                 if level: self.assertNotEqual(ex,c.exercise(5,level,skill,1))
+        entry_writing = c.exercise(5, 0, "writing", 0)
+        self.assertEqual(entry_writing["title"], "Thói quen cuối tuần của bạn")
 
     def test_evaluate_product_resilient_scores(self):
         class StubEngine:

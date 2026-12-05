@@ -106,12 +106,25 @@ FORMS = [
 "How many schools?|Two|One|Three;Result at second school?|Stable attendance|Attendance rose|Attendance fell;Other change at first?|Bus timetable|Term dates|Meal price;Why request travel data?|Check another explanation|Calculate food costs|Select new teachers",
 "Viết 80–100 từ bằng tiếng Anh. Thư viện A có 200 lượt đến năm 2020 và 320 năm 2025. Thư viện B giảm từ 300 xuống 260. So sánh và nêu xu hướng chính.", "Should students do community work at school? Explain a benefit, an example and one limitation.")],
 ]
-ENTRY = ("Tell me about your study routine. I meet my group on Friday at three. We used to study in a cafe, but it became noisy. The library has no fee. Attendance rose after we moved, although exams were also approaching.",
-"Which day?|Friday|Tuesday|Sunday;Why leave the cafe?|Noise|Cost|Distance;What is free?|The library|The cafe|The exams;Why is the rise hard to explain?|Exams were approaching too|The group stopped meeting|The library raised prices",
-"Library notice: Open from nine. Bring your card to borrow books. Last month we added weekend hours after students requested them. Visits increased, but a book fair also took place that month.",
-"When does it open?|At nine|At ten|At noon;What is needed to borrow books?|A card|Cash|A notebook;Why add weekend hours?|Student requests|Staff requests|New law;Can longer hours alone explain more visits?|Unclear because of the fair|Definitely yes|Definitely no",
-"Viết bằng tiếng Anh về một nơi bạn thích học. Bắt đầu bằng 2–3 câu. Nếu có thể, so sánh với nơi khác và cho ví dụ (tối đa 100 từ).",
-"Introduce yourself and describe where you learn best. If you can, compare two places and explain your choice. Speak for up to one minute.")
+ENTRY_PRODUCT = {
+    "writing": (
+        "Thói quen cuối tuần của bạn",
+        "Hãy viết bằng tiếng Anh một đoạn ngắn (khoảng 40–100 từ) về việc bạn thường làm vào cuối tuần hoặc khi rảnh. Bạn có thể viết hoàn toàn theo thói quen thật của mình.",
+        [
+            "Cuối tuần bạn thường làm gì, ở đâu và cùng với ai? (Nếu mới học, chỉ cần viết 2–3 câu đơn giản.)",
+            "Nếu viết được thêm, hãy so sánh cuối tuần hiện tại với trước đây hoặc giải thích vì sao bạn thích thói quen đó kèm 1 ví dụ cụ thể.",
+        ],
+    ),
+    "speaking": (
+        "Một món đồ cho người mở hộp mười năm sau",
+        "Khu phố sẽ cất một chiếc hộp và mở lại sau mười năm. Bạn được bỏ vào một món đồ nhỏ của cuộc sống hôm nay. Hãy thu một lời nhắn bằng tiếng Anh cho người sẽ mở hộp. Bạn có thể kể chuyện thật hoặc tưởng tượng.",
+        [
+            "What are you putting in the box? Tell us about one moment when you used it or when it mattered to you. Gợi ý nói 30–45 giây.",
+            "Imagine someone opens the box in ten years and asks, “Why did you keep this instead of just taking a photo?” Answer them. What would the photo miss? Gợi ý nói thêm 20–40 giây.",
+        ],
+    ),
+}
+
 
 def fresh():
     return {"level":0, "scores":{}, "tries":{}, "lessons":[], "history":[], "complete":False}
@@ -162,17 +175,47 @@ def check(state, level, skill, version):
         raise HTTPException(409,"Kết quả đã thay đổi. Hãy mở lại bài.")
 
 def exercise(uid, level, skill, version):
-    form = ENTRY if not level else FORMS[level-1][version%2]
+    from app.bank_data.class_assessments import EARLY, ENTRY_ITEMS, ENTRY_LISTENING, ENTRY_READING
+    if not level and skill in ENTRY_PRODUCT:
+        title, context, tasks = ENTRY_PRODUCT[skill]
+        return {"title": title, "context": context, "tasks": list(tasks),
+                "prompt": "\n\n".join([context, *tasks])}
+    form = FORMS[level-1][version%2] if level else None
     if skill in ("speaking","writing"):
-        return {"prompt":form[4 if skill=="writing" else 5]}
-    i=0 if skill=="listening" else 2
+        primary = form[4 if skill=="writing" else 5]
+        extra = ("Phát triển bài bằng 2–3 câu: thêm một chi tiết hoặc ví dụ phù hợp. Với đề có số liệu, so sánh hai giá trị cụ thể."
+                 if skill=="writing" else "Give a specific example. Then explain what you would change next time and why.")
+        return {"prompt":primary+"\n\n"+extra,"tasks":[primary,extra]}
+    idx = 0 if skill=="listening" else 2
+    variant=version%2
+    if not level:
+        source=ENTRY_LISTENING if skill=="listening" else ENTRY_READING
+        rows=ENTRY_ITEMS[skill].splitlines()
+        title="A school lunch experiment" if skill=="listening" else "Learning to repair"
+    elif level<=2:
+        extension,new_questions=EARLY[level,variant,skill]
+        source=form[idx]+"\n\n"+extension
+        rows=form[idx+1].split(";")+new_questions.splitlines()
+        titles={1:[("Meeting before class","Your first club visit"),("A swimming lesson","A journey to Green Park")],
+                2:[("A morning at the market","The book in the suitcase"),("Indoor practice","The missing exercise book")]}
+        title=titles[level][variant][idx//2]
+    else:
+        from app.practice_exam import BANK
+        key=(("r-l2-" if level==3 else "r-l3-")+f"{variant+1:02d}" if skill=="reading" else
+             "l-l3-"+f"{variant+(1 if level==3 else 3):02d}")
+        item=BANK[key]
+        source=item["passage"] if skill=="reading" else "\n".join(turn["text"] for turn in item["dialogue"])
+        questions=[dict(text=q["question"],options=q.get("options",[]),answer=q["correct_answer"])
+                   for q in item["questions"]]
+        return {"title":item["title"],"source":source,"questions":questions}
     questions=[]
-    for row in form[i+1].split(";"):
+    for row in rows:
         q,correct,*wrong=row.split("|")
         choices=[correct,*wrong]
         random.Random(f"{uid}:{level}:{version}:{q}").shuffle(choices)
-        questions.append(dict(text=q, options=choices, answer=correct))
-    return {"source":form[i],"questions":questions}
+        questions.append(dict(text=q,options=choices,answer=correct))
+    return {"title":title,"source":source,"questions":questions}
+
 
 def _parse_assessment_scores(result: object, keys: tuple[str, ...]) -> list[int]:
     if not isinstance(result, dict):
@@ -202,6 +245,12 @@ def evaluate_product(engine, level, skill, prompt, answer, mime):
                    + ("audible intelligibility and fluency" if skill=="speaking" else "organisation and cohesion")
                    + ". Score each criterion as an integer from 0 to 25 (total max 100). For class exit, 18/25 means comfortably meets this class goal; do not require a full IELTS response. "
                    "For placement use the total score proportionally across the four 0-25 criteria. Give one specific Vietnamese improvement tip.")
+    if level == 0 and skill == "writing":
+        instruction += (" This is a short diagnostic of everyday English about weekend or free-time habits. Accept any real or typical routine. "
+                        "Assess how clearly the writer describes what they do, where, and with whom. "
+                        "The second prompt (comparison, reason, or example) is optional. Look for any evidence of clear description, reasoning, comparison, or example "
+                        "anywhere in the response. Score the language demonstrated. Do not deduct for length, "
+                        "omitting the optional continuation, informal style or lack of essay structure.")
     base_text=f"Target: {standard}\nTask: {prompt}"
     keys=("task","vocabulary","grammar","delivery")
     schema={"type":"object","properties":{**{k:{"type":"integer","minimum":0,"maximum":25} for k in keys},"tip":{"type":"string"}},"required":[*keys,"tip"]}

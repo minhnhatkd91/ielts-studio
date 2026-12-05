@@ -1,10 +1,4 @@
 const classSkills = {listening:"Nghe", reading:"Đọc", writing:"Viết", speaking:"Nói"};
-const classBandGuide = [
-  ["Lớp 1", "Band 0 → 2.0", "Mất gốc / chưa từng học IELTS, cần dựng câu và từ vựng sinh hoạt."],
-  ["Lớp 2", "Band 2.0 → 3.0", "Nghe đọc được câu đơn ngắn, cần tập kể chuyện và giao tiếp cơ bản."],
-  ["Lớp 3", "Band 3.0 → 4.0", "Có nền tảng ngữ pháp cơ bản, bắt đầu làm quen kỹ năng làm bài IELTS."],
-  ["Lớp 4", "Band 4.0 → 5.5", "Hướng tới mục tiêu thi thật IELTS 5.0–5.5 với đủ Task 1, Task 2 và Speaking."]
-];
 let classData, classUser, classPage = null, classRequest = 0;
 let classRecording, classClip, classClipUrl;
 const classroom = () => document.getElementById("classroom");
@@ -28,7 +22,9 @@ async function loadClasses() {
   try {
     const data = await api("/api/classes");
     if (req !== classRequest) return;
+    const firstLoad = !classData;
     classData = data;
+    if (firstLoad && state.view === "home" && (location.hash === "#classroom" || (!location.hash && data.state.level))) switchView("classroom");
     if (!classPage) drawClasses();
   } catch (e) {
     if (!classPage) {
@@ -38,7 +34,7 @@ async function loadClasses() {
 }
 
 function showClasses() {
-  if (state.view !== "home") switchView("home");
+  if (state.view !== "classroom") switchView("classroom");
   classroom().scrollIntoView({block:"start", behavior:"smooth"});
   if (!classData) loadClasses();
 }
@@ -104,11 +100,39 @@ function classScores(scores) {
   return Object.entries(scores).map(([skill, s]) => `<li><b>${classSkills[skill]} · ${s.score}/100</b> — ${esc(s.tip)}</li>`).join("");
 }
 
+function renderClassResult(report, pending) {
+  const {state:s, classes}=classData;
+  const target=classes[s.level-1];
+  const placement=report.level===0;
+  const passed=placement || report.placed>report.level || s.complete;
+  const lowest=Math.min(...Object.values(report.scores).map(x=>x.score));
+  const reason=placement
+    ? "Hệ thống chọn lớp cao nhất phù hợp cả điểm trung bình và kỹ năng thấp nhất ("+lowest+"/100)."
+    : passed ? "Bạn đạt yêu cầu trung bình 70/100 và từng kỹ năng từ 50/100." : "Để qua lớp, cần trung bình từ 70/100 và không kỹ năng nào dưới 50/100. Điểm tốt hơn của mỗi kỹ năng được giữ lại.";
+  classroom().innerHTML=`<div class="eyebrow">BẢNG KẾT QUẢ</div>
+    <h2>${placement?"Kết quả xếp lớp đầu vào":"Kết quả kiểm tra cuối lớp "+report.level}</h2>
+    <p><strong>Điểm trung bình · ${report.average}/100</strong></p>
+    <ul class="class-score-list">${classScores(report.scores)}</ul>
+    <h3>${s.complete?"Đã hoàn thành khóa học":(placement?"Lớp được xếp":passed?"Lớp tiếp theo":"Tiếp tục ôn")+" · Lớp "+s.level+" · "+esc(target.name)}</h3>
+    <p>${reason} ${esc(target.goal)}</p>
+    ${placement?`<details><summary>Cách xếp lớp</summary><p>Lớp 2 cần trung bình 40 và từng kỹ năng 25. Lớp 3 cần 60 và 40. Lớp 4 cần 80 và 60. Các trường hợp còn lại bắt đầu ở lớp 1.</p></details>`:""}
+    <button class="btn btn-mint" id="enter-assigned-class">${s.complete?"Về lớp đã hoàn thành":"Vào học lớp "+s.level} →</button>`;
+  document.getElementById("enter-assigned-class").onclick=async e=>{
+    const button=e.currentTarget; button.disabled=true;
+    try {if(pending)classData.state=await api("/api/classes/result/"+pending+"/open",{method:"POST"});drawClasses();}
+    catch(err){showToast(err.message);button.disabled=false;}
+  };
+}
+
 function drawClasses() {
   if (!classData) return;
   const {state: s, classes} = classData;
   const assigned = s.level, skills = Object.keys(classSkills);
   const activeClass = assigned ? classes[assigned - 1] : null;
+  if (s.pending_result) {
+    const latest=Object.keys(s.scores).length===4 ? {level:assigned,placed:assigned,scores:s.scores,average:Object.values(s.scores).reduce((sum,x)=>sum+x.score,0)/4} : s.history.at(-1);
+    if(latest){renderClassResult(latest,s.pending_result);return;}
+  }
   const controls = skills.map(k => {
     const done = s.scores[k], all = skills.every(j => s.scores[j]);
     const weak = skills.some(j => s.scores[j]?.score < 50);
@@ -122,7 +146,7 @@ function drawClasses() {
       </div>
       ${activeClass ? `<span class="class-band-pill">Mục tiêu lên lớp: ≥ 70/100</span>` : ""}
     </div>
-    <p>${assigned ? "Đạt trung bình từ 70/100 và mỗi kỹ năng từ 50/100 để mở lớp tiếp theo. Khi thi lại, hệ thống giữ điểm cao hơn." : "Khoảng 15–20 phút cho bốn phần ngắn (0–20đ: Lớp 1 · 20–40đ: Lớp 2 · 40–65đ: Lớp 3 · ≥80đ: Lớp 4). Nếu mới bắt đầu, hãy bấm “Em chưa làm được” để vào thẳng Lớp 1."}</p>
+    <p>${assigned ? "Đạt trung bình từ 70/100 và mỗi kỹ năng từ 50/100 để mở lớp tiếp theo. Khi thi lại, hệ thống giữ điểm cao hơn." : "Dự kiến 25–35 phút. Nghe một bản tin và đọc một bài hoàn chỉnh, mỗi phần 12 câu. Phần Viết là một đoạn kể ngắn với gợi ý mở rộng tự chọn. Phần Nói có hai yêu cầu. Bạn có thể nghỉ giữa các phần đã nộp."}</p>
     <div class="btn-group">${controls}</div>
     ${Object.keys(s.scores).length ? `<ul class="class-score-list">${classScores(s.scores)}</ul>` : ""}
     ${assigned && Object.values(s.scores).some(x => x.score < 70) ? `<button class="btn btn-ghost mt-sm" onclick="courseLesson('practice',${assigned})">Ôn theo kỹ năng trước khi thi lại</button>` : ""}
@@ -131,7 +155,7 @@ function drawClasses() {
   classroom().innerHTML = `
     <div class="class-header-bar">
       <div>
-        <div class="eyebrow mint">CHƯƠNG TRÌNH BỐN LỚP THEO TRÌNH ĐỘ BAND</div>
+        <div class="eyebrow mint">LỚP HỌC CỦA BẠN</div>
         <h2>${s.complete ? "Đã hoàn thành cả 4 lớp (Band 5.0–5.5+)" : activeClass ? `Lớp ${assigned} · ${esc(activeClass.name)}` : "Tìm lớp và Band phù hợp với bạn"}</h2>
       </div>
       <div class="class-header-pills">
@@ -139,23 +163,9 @@ function drawClasses() {
       </div>
     </div>
     ${!assigned ? assessment : ""}
-    <div class="class-band-bar">
-      <span><strong>Thang Band 4 lớp:</strong></span>
-      ${classes.map((c, idx) => `<span class="class-mini-chip ${idx + 1 === assigned ? "active" : ""}">Lớp ${idx + 1}: ${esc(c.band)}</span>`).join("")}
-    </div>
-    <details class="class-guide-box" ${!assigned ? "open" : ""}>
-      <summary>Chưa biết mình hợp lớp Band nào? Xem bảng gợi ý nhanh</summary>
-      <div class="class-guide-grid">
-        ${classBandGuide.map(([clsName, band, desc]) => `
-          <div class="class-guide-item">
-            <strong>${esc(clsName)} · <span class="class-guide-band">${esc(band)}</span></strong>
-            <p>${esc(desc)}</p>
-          </div>
-        `).join("")}
-      </div>
-    </details>
     <p class="muted"><strong>Điều kiện qua mỗi lớp:</strong> trung bình 4 kỹ năng từ <b>70/100</b>, không kỹ năng nào dưới <b>50/100</b>.</p>
     <div class="class-list">${classes.map((c, i) => {
+      if (i+1 !== assigned) return "";
       const n = i + 1, locked = n > assigned, active = n === assigned && !s.complete;
       const done = assigned > n || s.complete;
       const statusLabel = locked ? "Đang khóa" : active ? "Đang học" : done ? "Đã đạt · Ôn lại" : "Ôn lại";
@@ -182,11 +192,8 @@ function drawClasses() {
         </div>
       </details>`;
     }).join("")}</div>
-    ${s.history.length ? `<details class="class-history"><summary>Kết quả xếp lớp và lên lớp (${s.history.length})</summary>${s.history.map(h => {
-      const targetBand = classes[(h.placed || 1) - 1]?.band || "";
-      const lvlBand = h.level ? (classes[h.level - 1]?.band || "") : "";
-      return `<div class="class-history-item"><h4>${h.level ? `Cuối Lớp ${h.level} (${esc(lvlBand)})` : `Xếp lớp đầu vào → Vào Lớp ${h.placed} (${esc(targetBand)})`} · ${h.average}/100</h4><ul>${classScores(h.scores)}</ul></div>`;
-    }).join("")}</details>` : ""}`;
+    ${s.history.length ? '<button class="btn btn-ghost" id="class-last-result">Xem kết quả gần nhất</button>' : ""}`;
+  document.getElementById("class-last-result")?.addEventListener("click",()=>renderClassResult(s.history.at(-1),null));
 }
 
 async function finishClassLesson(j) {
@@ -206,28 +213,27 @@ async function startClassTest(skill) {
     classPage = {skill, level, ex};
     const needsAi = (skill === "writing" || skill === "speaking") && state.dashboard && !state.dashboard.has_api_key;
     const aiNote = needsAi
-      ? `<div class="honesty-note">Lưu ý: Máy chủ hiện chưa có Gemini API Key nên chấm tự động phần ${classSkills[skill]} sẽ báo lỗi thiếu key${!level ? " (ở bài xếp lớp đầu vào bạn có thể bấm “Em chưa làm được” nếu muốn vào thẳng Lớp 1)" : ""}.</div>`
+      ? `<div class="honesty-note">Lưu ý: Máy chủ hiện chưa có Gemini API Key nên chấm tự động phần ${classSkills[skill]} sẽ báo lỗi thiếu key${!level ? " (hãy quay lại khi dịch vụ chấm bài hoạt động)" : ""}.</div>`
       : "";
     const input = ex.questions ? `
+      <h3>${esc(ex.title)}</h3>
       ${skill === "listening"
-        ? `<div class="audio-bar">
-             <button type="button" class="btn btn-mint btn-sm" onclick="playClassListening(0.92)">🔊 Nghe đoạn tiếng Anh (1.0x)</button>
-             <button type="button" class="btn btn-ghost btn-sm" onclick="playClassListening(0.78)">🐢 Nghe chậm (0.8x)</button>
-             <button type="button" class="btn btn-ghost btn-sm" onclick="stopBrowserSpeech()">⏹ Dừng</button>
-           </div>`
+        ? `<audio controls preload="metadata" aria-label="Bài nghe đầy đủ" src="${esc(ex.audio_url)}"></audio>`
         : `<blockquote class="passage-box">${esc(ex.source)}</blockquote>`}
       ${ex.questions.map((q, i) => `
         <fieldset class="question-card">
           <legend>${i + 1}. ${esc(q.text)}</legend>
-          ${q.options.map((v, j) => `
+          ${q.options.length ? q.options.map((v, j) => `
             <label class="option-label">
               <input type="radio" required name="q${i}" value="${j}" />
               <span>${esc(v)}</span>
             </label>
-          `).join("")}
+          `).join("") : `<input type="text" name="q${i}" aria-label="Đáp án câu ${i+1}" required maxlength="200" placeholder="Điền đáp án tiếng Anh">`}
         </fieldset>
       `).join("")}` : `
-      <p class="q-title">${esc(ex.prompt)}</p>
+      ${ex.title ? `<h3>${esc(ex.title)}</h3>` : ""}
+      ${ex.context ? `<blockquote class="passage-box">${esc(ex.context)}</blockquote>` : ""}
+      <ol>${(ex.tasks || [ex.prompt]).map(task=>`<li>${esc(task)}</li>`).join("")}</ol><p>${skill==="writing"?"Viết trong ô dưới. Nếu mới bắt đầu, bạn có thể nộp phần mình làm được.":"Trả lời bằng tiếng Anh trong một bản ghi. Nếu mới bắt đầu, hãy nói phần bạn làm được."}</p>
       ${aiNote}
       ${skill === "writing"
         ? `<textarea required maxlength="4000" aria-label="Bài viết tiếng Anh" rows="6" placeholder="Viết bài tiếng Anh của bạn tại đây..."></textarea>`
@@ -327,7 +333,8 @@ async function submitClassTest(skip) {
   body.set("skip", skip);
   if (!skip) {
     if (ex.questions) {
-      body.set("answer", JSON.stringify(ex.questions.map((q, i) => q.options[new FormData(form).get("q" + i)])));
+      const fields=new FormData(form);
+      body.set("answer", JSON.stringify(ex.questions.map((q,i)=>q.options.length?q.options[fields.get("q"+i)]:fields.get("q"+i))));
     } else if (skill === "writing") {
       body.set("answer", form.querySelector("textarea").value);
     } else {
